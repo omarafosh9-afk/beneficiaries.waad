@@ -754,7 +754,7 @@ function Row({ m, cols, flat, isTpa, selected, selectable, onToggle, onApprove, 
       {flat && <div className="px-2 text-[13px] text-[#344054]">{m.employeeName || '—'}</div>}
       <div className="px-2 py-1.5 min-w-0 flex flex-col gap-1">
         <span className="flex flex-wrap items-center gap-1.5">
-          {!flat && m.serial != null && <span dir="ltr" title={`الدفعة ${m.listBatch} · التسلسل فيها ${m.serial}`} className="font-mono text-[12px] text-[#5B6475]">#{m.seq ?? m.serial}</span>}
+          {!flat && (m.seq != null || m.serial != null) && <span dir="ltr" title={m.serial != null ? `الدفعة ${m.listBatch} · التسلسل فيها ${m.serial}` : 'التسلسل العام (مضاف يدويًا)'} className="font-mono text-[12px] text-[#5B6475]">#{m.seq ?? m.serial}</span>}
           <span className={`font-semibold ${changed('name') ? 'text-[#1D4ED8]' : ''}`}>{m.name}</span>
           {m.benStatus && m.benStatus !== 'نشط' && (
             <span className={`inline-flex h-5 items-center px-1.5 rounded text-[11px] font-bold ${m.benStatus === 'موقوف' ? 'bg-[#FEECEB] text-[#B42318]' : 'bg-[#EEF1F5] text-[#475467]'}`}>{m.benStatus}</span>
