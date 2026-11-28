@@ -22,19 +22,33 @@ export default function MoveFamily({ m, reason, onMoved, onError }) {
     return () => clearTimeout(t);
   }, [q, open, m.id]);
 
+  const [err, setErr] = useState('');
+  const fail = (msg) => { setErr(msg); onError(msg); };
+
   async function choose(h) {
-    const r = await familyMembersAction(m.id, h.key);
-    if (!r.ok) return onError(r.error);
-    setPick({ ...h, members: r.members, duplicate: r.duplicate });
+    setErr('');
+    try {
+      const r = await familyMembersAction(m.id, h.key);
+      if (!r.ok) return fail(r.error);
+      setPick({ ...h, members: r.members, duplicate: r.duplicate });
+    } catch {
+      fail('تعذّر تحميل العائلة؛ حدّث الصفحة وحاول مجددًا.');
+    }
   }
 
   async function move() {
-    if (!reason.trim()) return onError('اكتب سبب التعديل أولًا (في الأسفل) ثم أكّد النقل.');
+    if (!reason.trim()) return fail('اكتب سبب التعديل أولًا (في الأسفل) ثم أكّد النقل.');
+    setErr('');
     setBusy(true);
-    const r = await moveToFamilyAction({ id: m.id, version: m.version, key: pick.key, reason });
-    setBusy(false);
-    if (!r.ok) return onError(r.error);
-    onMoved(r.view, pick.name);
+    try {
+      const r = await moveToFamilyAction({ id: m.id, version: m.version, key: pick.key, reason });
+      if (!r.ok) return fail(r.error);
+      onMoved(r.view, pick.name);
+    } catch {
+      fail('تعذّر النقل؛ حدّث الصفحة وحاول مجددًا.');
+    } finally {
+      setBusy(false);
+    }
   }
 
   if (!open) {
@@ -68,6 +82,7 @@ export default function MoveFamily({ m, reason, onMoved, onError }) {
           </ul>
         </>
       )}
+      {err && <span role="alert" className="text-[13px] font-semibold text-[#B42318]">{err}</span>}
       {pick && (
         <div className="flex flex-col gap-2 text-[13px]">
           <span>عائلة <b>{pick.name}</b> الآن ({pick.members.length}): {pick.members.map((x) => `${x.name} (${x.relation || '—'})`).join('، ')}</span>
