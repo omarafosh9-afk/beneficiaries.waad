@@ -555,9 +555,9 @@ export default function ReviewBoard({ mode, user, entities: ENTITIES = [] }) {
       )}
 
       {editing && (
-        <EditDrawer m={editing} isTpa={isTpa} onClose={() => setEditing(null)} onSaved={(v, statusOnly) => {
+        <EditDrawer m={editing} isTpa={isTpa} onClose={() => setEditing(null)} onSaved={(v, statusOnly, msg) => {
           setEditing(null);
-          say(statusOnly ? 'حُفظت حالة المستفيد' : isTpa ? 'حُفظ التعديل وأصبحت الحالة «معدل»' : 'حُفظ التعديل وأصبحت الحالة «معدل»، وتراه شركة TPA مع القيمة القديمة');
+          say(msg || (statusOnly ? 'حُفظت حالة المستفيد' : isTpa ? 'حُفظ التعديل وأصبحت الحالة «معدل»' : 'حُفظ التعديل وأصبحت الحالة «معدل»، وتراه شركة TPA مع القيمة القديمة'));
           reload();
         }} />
       )}

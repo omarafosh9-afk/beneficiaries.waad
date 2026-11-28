@@ -3,6 +3,7 @@
 import { useRef, useState } from 'react';
 import { editAction } from './actions';
 import { Icon, Photo, btn, RELATIONS, relLabel } from './ui';
+import MoveFamily from './MoveFamily';
 
 // تاريخ الميلاد يُكتب أرقامًا متتالية (مثل 05112014) وتُضاف الشرطات تلقائيًا: dd/mm/yyyy.
 export function maskDmy(v) {
@@ -96,6 +97,10 @@ export default function EditDrawer({ m, isTpa, onClose, onSaved }) {
               dir="ltr" inputMode="numeric" maxLength={10} className="h-10 px-3 border border-[#D5DCE6] rounded-[10px] font-normal text-left tabular-nums" />
             {form.jobNo !== (m.jobNo || '') && <span className="text-xs font-normal text-[#B54708]">يُطبَّق على كل أفراد العائلة.</span>}
           </label>
+          {m.relation !== 'موظف أساسي' && m.relation !== 'موظف' && (
+            <MoveFamily m={m} reason={form.reason} onError={setError}
+              onMoved={(v, emp) => onSaved(v, false, `نُقل ${m.name} إلى عائلة ${emp}`)} />
+          )}
           <div className="grid gap-3" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(min(150px, 100%), 1fr))' }}>
             <label className="flex flex-col gap-1.5 font-semibold text-[#344054]">
               صلة القرابة

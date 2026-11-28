@@ -5,6 +5,7 @@ import { ENTITY_CODES, parseDob } from '../../lib/derive.js';
 import { preparePhoto, writePhoto } from '../../lib/photos.js';
 import { onCloudflare } from '../../lib/db.js';
 import {
+  searchFamilies, familyMembers, moveToFamily,
   approve, previewApproval, addBeneficiary, jobMergeInfo, setBenStatus, previewFixRelations, fixRelations, softDelete, restoreDeleted, editBeneficiary, getBeneficiary, returnForEdit, previewForward, forward,
 } from '../../lib/beneficiaries.js';
 
@@ -107,6 +108,19 @@ export async function editAction(formData) {
       throw e;
     }
   });
+}
+
+// نقل فرد إلى عائلة موظف آخر بالبحث عن اسم الموظف (بلا رقم وظيفي).
+export async function searchFamiliesAction(id, q) {
+  return guard(['tpa', 'entity'], async (u) => ({ list: await searchFamilies(id, q, entityScope(u)) }));
+}
+
+export async function familyMembersAction(id, key) {
+  return guard(['tpa', 'entity'], async (u) => familyMembers(id, key, entityScope(u)));
+}
+
+export async function moveToFamilyAction(args) {
+  return guard(['tpa', 'entity'], async (u) => ({ view: await moveToFamily(args, actorName(u), entityScope(u)) }));
 }
 
 // تصحيح جماعي لصلة القرابة المخالفة لجنس الاسم (للجهة في جهتها، ولـ TPA في الكل).
