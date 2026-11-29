@@ -199,10 +199,14 @@ export default function CompaniesClient({ initialEntities }) {
               </div>
             )}
             <Issues title="أخطاء (لن تُستورد)" count={preview.errorCount} list={preview.errors} color="#B42318" />
+            <Issues title="موجودون: ستُكمَل بياناتهم الناقصة" count={preview.updateCount}
+              list={(preview.updates || []).map((u) => ({ line: u.line, name: u.name, reason: u.fields }))} color="#1D4ED8" />
             <Issues title="مكرر (سيُتخطى)" count={preview.skippedCount} list={preview.skipped} color="#B54708" />
             <div className="flex gap-2">
-              <button type="button" disabled={busy || !preview.count} onClick={runApply} className={btn.primary}>
-                <Icon name="check" size={16} />{busy ? 'جارٍ الحفظ…' : `استيراد ${preview.count} مستفيدًا`}
+              <button type="button" disabled={busy || (!preview.count && !preview.updateCount)} onClick={runApply} className={btn.primary}>
+                <Icon name="check" size={16} />{busy ? 'جارٍ الحفظ…'
+                  : preview.count && preview.updateCount ? `استيراد ${preview.count} وإكمال ${preview.updateCount}`
+                    : preview.count ? `استيراد ${preview.count} مستفيدًا` : `إكمال بيانات ${preview.updateCount}`}
               </button>
               <button type="button" onClick={() => setPreview(null)} className={btn.ghost}>إلغاء</button>
             </div>
@@ -210,7 +214,8 @@ export default function CompaniesClient({ initialEntities }) {
         )}
         {result && (
           <p className="m-0 text-sm text-[#126B33] border-t border-[#E3E8EF] pt-3">
-            تم استيراد {result.added} مستفيدًا إلى {result.entity} (الدفعة {result.batch}). تجدهم في شاشة المراجعة بحالة «بانتظار التحقق».
+            {result.added > 0 && <>تم استيراد {result.added} مستفيدًا إلى {result.entity} (الدفعة {result.batch}). تجدهم في شاشة المراجعة بحالة «بانتظار التحقق». </>}
+            {result.updated > 0 && <>أُكملت البيانات الناقصة لـ {result.updated} مستفيدًا موجودًا.</>}
           </p>
         )}
       </section>
