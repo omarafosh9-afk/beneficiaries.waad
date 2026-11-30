@@ -4,6 +4,7 @@ import { requireUser, scopeEntity, actorName } from '../../lib/auth.js';
 import { ENTITY_CODES, parseDob } from '../../lib/derive.js';
 import { preparePhoto, writePhoto } from '../../lib/photos.js';
 import { onCloudflare } from '../../lib/db.js';
+import { withOperation } from '../../lib/operations.js';
 import {
   searchFamilies, familyMembers, moveToFamily,
   approve, previewApproval, addBeneficiary, jobMergeInfo, setBenStatus, previewFixRelations, fixRelations, softDelete, restoreDeleted, editBeneficiary, getBeneficiary, returnForEdit, previewForward, forward,
@@ -26,12 +27,23 @@ async function guard(roles, fn) {
 
 const entityScope = (u) => (u.role === 'entity' ? u.entityId : null);
 
+// نطاق تسجيل عملية على هدف: سجلات بعينها، أو جهة الفلتر، أو كل الجهات.
+function opScope(u, target) {
+  const t = scopedTarget(u, target);
+  return t.ids ? { ids: t.ids } : { entityId: Number(t.filter.entityId) || null };
+}
+const op = (u, kind, title, scope, fn) => withOperation({ kind, title, actor: actorName(u), ...scope }, fn);
+const nameOf = async (id) => (await getBeneficiary(Number(id)))?.name || `#${id}`;
+
 export async function previewApprovalAction(target) {
   return guard(['tpa', 'entity'], async (u) => ({ counts: await previewApproval(scopedTarget(u, target), entityScope(u)) }));
 }
 
 export async function approveAction(target) {
-  return guard(['tpa', 'entity'], async (u) => ({ result: await approve(scopedTarget(u, target), actorName(u), entityScope(u)) }));
+  return guard(['tpa', 'entity'], async (u) => ({
+    result: await op(u, 'approve', (r) => `اعتماد جماعي (${r?.approved ?? ''})`, opScope(u, target),
+      () => approve(scopedTarget(u, target), actorName(u), entityScope(u))),
+  }));
 }
 
 // على Cloudflare تُحفظ الصورة كما هي (بلا تصغير)، لذلك حدّها أصغر هناك.
@@ -55,9 +67,12 @@ export async function addAction(formData) {
     const photo = await readPhoto(formData);
     const photoFile = photo ? `new-${Date.now()}.webp` : null;
     if (photo) await writePhoto(ENTITY_CODES[entityId], photoFile, photo);
-    const view = await addBeneficiary(
-      { entityId, jobNo: formData.get('jobNo'), name: formData.get('name'), relation: formData.get('relation'), dob, photoFile },
-      actorName(u)
+    const view = await withOperation(
+      { kind: 'add', title: (v) => `إضافة: ${v?.name || ''}`, addedIds: (v) => [v?.id], actor: actorName(u) },
+      () => addBeneficiary(
+        { entityId, jobNo: formData.get('jobNo'), name: formData.get('name'), relation: formData.get('relation'), dob, photoFile },
+        actorName(u)
+      )
     );
     return { view };
   });
@@ -78,6 +93,14 @@ export async function editAction(formData) {
     }
 
     if (Number(formData.get('version')) !== b.version) throw new Error('عُدّل هذا السجل للتو من مكان آخر؛ حدّث الصفحة.');
+    // ضمّ لعائلة برقم وظيفي قد يغيّر أفرادًا آخرين: يُسجَّل نطاق الجهة.
+    const scope = confirmMerge ? { entityId: b.entity_id } : { ids: [id] };
+    return op(u, 'edit', `تعديل: ${b.name}`, scope, () => saveEdit(u, formData, b, id, dob, confirmMerge));
+  });
+}
+
+async function saveEdit(u, formData, b, id, dob, confirmMerge) {
+  {
     // حالة المستفيد (نشط/موقوف/مكتمل) لـ TPA فقط؛ تُحفظ وحدها دون أن يصبح السجل «معدل».
     const benStatus = String(formData.get('benStatus') || '');
     let statusChanged = false;
@@ -107,7 +130,7 @@ export async function editAction(formData) {
       if (statusChanged && e.message === 'لم يتغيّر شيء في البيانات.') return { view: null, statusOnly: true };
       throw e;
     }
-  });
+  }
 }
 
 // نقل فرد إلى عائلة موظف آخر بالبحث عن اسم الموظف (بلا رقم وظيفي).
@@ -120,7 +143,10 @@ export async function familyMembersAction(id, key) {
 }
 
 export async function moveToFamilyAction(args) {
-  return guard(['tpa', 'entity'], async (u) => ({ view: await moveToFamily(args, actorName(u), entityScope(u)) }));
+  return guard(['tpa', 'entity'], async (u) => ({
+    view: await op(u, 'move', `نقل ${await nameOf(args?.id)} إلى عائلة أخرى`, { ids: [args?.id] },
+      () => moveToFamily(args, actorName(u), entityScope(u))),
+  }));
 }
 
 // تصحيح جماعي لصلة القرابة المخالفة لجنس الاسم (للجهة في جهتها، ولـ TPA في الكل).
@@ -129,23 +155,26 @@ export async function previewFixRelationsAction(target) {
 }
 
 export async function fixRelationsAction(target) {
-  return guard(['tpa', 'entity'], async (u) => fixRelations(scopedTarget(u, target), actorName(u), entityScope(u)));
+  return guard(['tpa', 'entity'], async (u) => op(u, 'fix', 'تصحيح جماعي لصلة القرابة حسب جنس الاسم', opScope(u, target),
+    () => fixRelations(scopedTarget(u, target), actorName(u), entityScope(u))));
 }
 
 // الحذف للإدارة وللجهة (في جهتها)؛ الاسترجاع وتبويب المحذوفات للإدارة فقط.
 export async function deleteAction(id, reason) {
-  return guard(['tpa', 'entity'], async (u) => ({ done: await softDelete(id, reason, actorName(u), entityScope(u)) }));
+  return guard(['tpa', 'entity'], async (u) => ({
+    done: await op(u, 'delete', `حذف: ${await nameOf(id)}`, { ids: [id] }, () => softDelete(id, reason, actorName(u), entityScope(u))),
+  }));
 }
 
 // ---------- عمليات شركة TPA ----------
 
 
 export async function restoreAction(id) {
-  return guard(['tpa'], async (u) => ({ done: await restoreDeleted(id, actorName(u)) }));
+  return guard(['tpa'], async (u) => ({ done: await op(u, 'restore', `استرجاع: ${await nameOf(id)}`, { ids: [id] }, () => restoreDeleted(id, actorName(u))) }));
 }
 
 export async function returnAction(id, note) {
-  return guard(['tpa'], async (u) => ({ done: await returnForEdit(id, note, actorName(u)) }));
+  return guard(['tpa'], async (u) => ({ done: await op(u, 'return', `إعادة للتعديل: ${await nameOf(id)}`, { ids: [id] }, () => returnForEdit(id, note, actorName(u))) }));
 }
 
 export async function previewForwardAction(target) {
@@ -153,5 +182,7 @@ export async function previewForwardAction(target) {
 }
 
 export async function forwardAction(target) {
-  return guard(['tpa'], async (u) => ({ batches: await forward(scopedTarget(u, target), actorName(u)) }));
+  return guard(['tpa'], async (u) => ({
+    batches: await op(u, 'forward', 'ترحيل إلى شركة التأمين', opScope(u, target), () => forward(scopedTarget(u, target), actorName(u))),
+  }));
 }

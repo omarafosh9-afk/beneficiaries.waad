@@ -1,7 +1,8 @@
 'use server';
 
 import { requireUser, actorName } from '../../lib/auth.js';
-import { scanIssues, fixIssue, previewFix } from '../../lib/issues.js';
+import { scanIssues, fixIssue, previewFix, CHECKS } from '../../lib/issues.js';
+import { withOperation } from '../../lib/operations.js';
 
 // مركز المشاكل لإدارة TPA فقط.
 async function guard(fn) {
@@ -18,7 +19,12 @@ export async function rescanAction() {
 }
 
 export async function fixIssueAction(entityId, key) {
-  return guard(async (me) => ({ result: await fixIssue(entityId, key, actorName(me)) }));
+  return guard(async (me) => ({
+    result: await withOperation(
+      { kind: 'fix', title: `مركز المشاكل: ${CHECKS[key]?.title || key}`, entityId: Number(entityId), actor: actorName(me) },
+      () => fixIssue(entityId, key, actorName(me))
+    ),
+  }));
 }
 
 export async function previewFixAction(entityId, key) {

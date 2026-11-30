@@ -1,7 +1,8 @@
 // تصحيح المواليد أو الصلة لعدة أشخاص بأرقامهم في الدفعة، مع التحقق من الاسم المتوقع. نسخة احتياطية قبل التنفيذ.
 // الاستخدام: node scripts/field-set.mjs --entity=توسيالي --batch=1 401:dob=1989-06-08 381:relation=أم [--apply]
 import path from 'node:path';
-import { openDb, tx, nowIso, DATA_DIR } from '../lib/db-node.js';
+import { openDb, tx, nowIso, DATA_DIR, nodeAdapter } from '../lib/db-node.js';
+import { withOperation } from '../lib/operations.js';
 import { buildSearchKey } from '../lib/derive.js';
 
 const arg = (k) => process.argv.find((a) => a.startsWith(`--${k}=`))?.slice(k.length + 3);
@@ -32,13 +33,17 @@ if (!apply) {
 const backup = path.join(DATA_DIR, `app.before-fields-${ent.id}-${Date.now()}.db`);
 db.exec(`VACUUM INTO '${backup.replace(/'/g, "''")}'`);
 console.log(`نسخة احتياطية: ${backup}`);
+const TITLE = `تصحيح بيانات (سكريبت): ${changes.map((c) => `${c.b.name} ${c.field === 'dob' ? 'المواليد' : 'الصلة'}=${c.value}`).join('، ')}`;
+const IDS = changes.map((c) => c.b.id);
+const ACTOR = 'سكريبت التصحيح';
 const at = nowIso();
-tx(db, () => {
+// تُسجَّل في «سجل العمليات» فيمكن التراجع عنها من الواجهة.
+await withOperation({ kind: 'script', title: TITLE, ids: IDS, actor: ACTOR, db: nodeAdapter(db) }, async () => tx(db, () => {
   for (const { b, field, value } of changes) {
     db.prepare(`UPDATE beneficiaries SET ${field} = ?, search_key = ?, version = version + 1, updated_at = ? WHERE id = ?`)
       .run(value, buildSearchKey({ ...b, [field]: value }), at, b.id);
     db.prepare("INSERT INTO beneficiary_events (beneficiary_id, action, field, old_value, new_value, reason, actor, at) VALUES (?, 'edit', ?, ?, ?, 'تصحيح من الوثيقة', 'سكريبت التصحيح', ?)")
       .run(b.id, field, b[field] ?? '', value, at);
   }
-});
+}));
 console.log(`تم: ${changes.length} تصحيح.`);

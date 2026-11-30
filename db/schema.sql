@@ -72,3 +72,25 @@ CREATE UNIQUE INDEX idx_benef_list_serial ON beneficiaries(entity_id, intake_bat
 
 -- v3
 ALTER TABLE beneficiaries ADD COLUMN seq INTEGER;
+
+-- v4: سجل العمليات الجماعية (للتحقق والتراجع): لكل عملية القيم قبل وبعد لكل سجل تغيّر.
+CREATE TABLE operations (
+  id INTEGER PRIMARY KEY,
+  kind TEXT NOT NULL,
+  title TEXT NOT NULL,
+  entity_id INTEGER,
+  actor TEXT NOT NULL,
+  at TEXT NOT NULL,
+  count INTEGER NOT NULL DEFAULT 0,
+  undone_at TEXT,
+  undone_by TEXT,
+  undo_result TEXT
+);
+CREATE TABLE operation_items (
+  op_id INTEGER NOT NULL REFERENCES operations(id),
+  beneficiary_id INTEGER NOT NULL,
+  name TEXT,
+  before TEXT,
+  after TEXT NOT NULL
+);
+CREATE INDEX idx_op_items ON operation_items(op_id);

@@ -2,7 +2,8 @@
 // لا يمس الأسماء أو الصور أو المراجعة؛ يغيّر فقط العائلة والرقم الوظيفي واسم الموظف. نسخة احتياطية قبل التنفيذ.
 // الاستخدام: node scripts/family-set.mjs --entity=توسيالي --batch=1 --head=360 --members=361-365 [--job=123] [--apply]
 import path from 'node:path';
-import { openDb, tx, nowIso, DATA_DIR } from '../lib/db-node.js';
+import { openDb, tx, nowIso, DATA_DIR, nodeAdapter } from '../lib/db-node.js';
+import { withOperation } from '../lib/operations.js';
 import { buildSearchKey } from '../lib/derive.js';
 
 const arg = (k) => process.argv.find((a) => a.startsWith(`--${k}=`))?.slice(k.length + 3);
@@ -41,13 +42,17 @@ if (!apply) {
 const backup = path.join(DATA_DIR, `app.before-family-${ent.id}-${head}-${Date.now()}.db`);
 db.exec(`VACUUM INTO '${backup.replace(/'/g, "''")}'`);
 console.log(`نسخة احتياطية: ${backup}`);
+const TITLE = `إعادة بناء عائلة ${h.name} (سكريبت): ${rows.length} أفراد`;
+const IDS = rows.map((r) => r.id);
+const ACTOR = 'سكريبت العائلة';
 const at = nowIso();
-tx(db, () => {
+// تُسجَّل في «سجل العمليات» فيمكن التراجع عنها من الواجهة.
+await withOperation({ kind: 'script', title: TITLE, ids: IDS, actor: ACTOR, db: nodeAdapter(db) }, async () => tx(db, () => {
   const up = db.prepare('UPDATE beneficiaries SET family_key = ?, job_no = ?, employee_name = ?, search_key = ?, version = version + 1, updated_at = ? WHERE id = ?');
   const ev = db.prepare("INSERT INTO beneficiary_events (beneficiary_id, action, field, old_value, new_value, reason, actor, at) VALUES (?, 'merge', 'family_key', ?, ?, ?, 'سكريبت العائلة', ?)");
   for (const r of rows) {
     up.run(key, job, h.name, buildSearchKey({ ...r, job_no: job, employee_name: h.name }), at, r.id);
     ev.run(r.id, r.family_key, key, `إعادة بناء عائلة ${h.name}`, at);
   }
-});
+}));
 console.log(`تم: ${rows.length} في عائلة ${h.name}.`);

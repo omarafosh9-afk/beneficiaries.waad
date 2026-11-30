@@ -3,6 +3,7 @@
 import { requireUser, actorName } from '../../lib/auth.js';
 import { createEntity, renameEntity, deleteEntity, listEntities } from '../../lib/entities.js';
 import { previewImport, applyImport } from '../../lib/beneficiary-import.js';
+import { withOperation } from '../../lib/operations.js';
 
 // إدارة الجهات والاستيراد لـ TPA فقط.
 async function guard(fn) {
@@ -37,5 +38,16 @@ export async function previewImportAction(formData) {
 }
 
 export async function applyImportAction(formData) {
-  return guard(async (me) => ({ result: await applyImport(formData.get('entityId'), await fileBytes(formData), actorName(me)) }));
+  return guard(async (me) => {
+    const bytes = await fileBytes(formData);
+    const name = formData.get('file')?.name || '';
+    const result = await withOperation(
+      {
+        kind: 'import', entityId: Number(formData.get('entityId')), actor: actorName(me),
+        title: (r) => `استيراد ملف «${name}»: ${r.added ? `أُضيف ${r.added} (الدفعة ${r.batch})` : ''}${r.added && r.updated ? '، ' : ''}${r.updated ? `أُكملت بيانات ${r.updated}` : ''}`,
+      },
+      () => applyImport(formData.get('entityId'), bytes, actorName(me))
+    );
+    return { result };
+  });
 }
