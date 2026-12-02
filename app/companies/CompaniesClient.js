@@ -245,9 +245,12 @@ function Danger({ entities, onDone }) {
     setSummary(r.summary); setTyped(''); setPassword(''); setWhat(kind);
   }
 
-  async function run() {
+  async function run(e) {
+    e.preventDefault();
+    // القيم من الحقول نفسها (لا من الحالة): تعبئة المتصفح التلقائية قد لا تحدّث الحالة.
+    const f = new FormData(e.currentTarget);
+    const input = { entityId: ent.id, password: String(f.get('password') || ''), typedName: String(f.get('typedName') || '') };
     setBusy(true); setErr('');
-    const input = { entityId: ent.id, password, typedName: typed };
     const r = what === 'photos' ? await deleteEntityPhotosAction(input) : await purgeEntityAction(input);
     setBusy(false);
     if (!r.ok) return setErr(r.error);
@@ -283,7 +286,7 @@ function Danger({ entities, onDone }) {
       {done && <p className="m-0 text-sm text-[#126B33] break-all">{done}</p>}
 
       {what && ent && summary && (
-        <Dialog title={what === 'photos' ? `حذف كل صور «${ent.name}»` : `حذف الجهة «${ent.name}» بالكامل`} onClose={() => !busy && setWhat(null)}>
+        <Dialog title={what === 'photos' ? `حذف كل صور «${ent.name}»` : `حذف الجهة «${ent.name}» بالكامل`} sticky onClose={() => !busy && setWhat(null)}>
           <div className="text-sm flex flex-col gap-1.5">
             {what === 'photos' ? (
               <span>ستُفصل <b>{summary.photos}</b> صورة عن أصحابها ويُنقل مجلد الصور (<b>{summary.files}</b> ملف) إلى سلة المحذوفات. بيانات المستفيدين تبقى كما هي.</span>
@@ -300,20 +303,23 @@ function Danger({ entities, onDone }) {
             )}
             <span className="font-semibold text-[#B42318]">لا يمكن التراجع عن هذا من سجل العمليات؛ الاسترجاع من النسخة الاحتياطية فقط.</span>
           </div>
+          <form onSubmit={run} className="flex flex-col gap-3">
           <label className="flex flex-col gap-1 text-[13px] font-semibold">اكتب اسم الجهة للتأكيد: «{ent.name}»
-            <input className={input} value={typed} onChange={(e) => setTyped(e.target.value)} autoComplete="off" />
+            <input name="typedName" className={input} value={typed} onChange={(e) => setTyped(e.target.value)} autoComplete="off" />
           </label>
           <label className="flex flex-col gap-1 text-[13px] font-semibold">كلمة مرور حسابك
-            <input type="password" className={input} value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" />
+            <input name="password" type="password" className={input} value={password} onChange={(e) => setPassword(e.target.value)}
+              onInput={(e) => setPassword(e.currentTarget.value)} autoComplete="new-password" />
           </label>
           {err && <p role="alert" className="m-0 text-sm text-[#B42318]">{err}</p>}
           <div className="flex gap-2">
-            <button type="button" disabled={!ready || busy} onClick={run}
+            <button type="submit" disabled={!ready || busy}
               className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-lg text-[13px] bg-[#B42318] hover:bg-[#912018] text-white font-semibold disabled:opacity-50 disabled:cursor-not-allowed">
               {busy ? 'جارٍ الحذف…' : 'حذف نهائي'}
             </button>
             <button type="button" disabled={busy} onClick={() => setWhat(null)} className={btn.ghost}>إلغاء</button>
           </div>
+          </form>
         </Dialog>
       )}
     </section>

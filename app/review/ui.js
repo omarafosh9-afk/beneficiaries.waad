@@ -201,9 +201,9 @@ export function Prev({ value, ltr }) {
   );
 }
 
-export function Dialog({ title, onClose, children, wide }) {
+export function Dialog({ title, onClose, children, wide, sticky }) {
   return (
-    <div className="fixed inset-0 z-50 bg-[rgba(16,24,40,0.45)] flex items-center justify-center p-4" onClick={(e) => e.target === e.currentTarget && onClose()}>
+    <div className="fixed inset-0 z-50 bg-[rgba(16,24,40,0.45)] flex items-center justify-center p-4" onClick={(e) => !sticky && e.target === e.currentTarget && onClose()}>
       <div role="dialog" aria-modal="true" aria-label={title}
         className={`w-full ${wide ? 'max-w-[520px]' : 'max-w-[480px]'} bg-white rounded-2xl p-6 flex flex-col gap-4 shadow-[0_24px_48px_rgba(16,24,40,0.2)]`}>
         <h2 className="m-0 text-lg font-bold">{title}</h2>
