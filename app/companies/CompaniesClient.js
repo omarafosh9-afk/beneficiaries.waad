@@ -257,10 +257,9 @@ function Danger({ entities, onDone }) {
     onDone(r.entities);
     setDone(what === 'photos'
       ? `حُذفت صور «${ent.name}»: فُصلت ${r.done.unlinked} صورة عن أصحابها${r.done.trash ? `، ونُقل المجلد (${r.done.files} ملف) إلى سلة المحذوفات` : ''}.`
-      : `حُذفت الجهة «${ent.name}» بالكامل: ${r.done.beneficiaries} مستفيد، ${r.done.users} حساب، ${r.done.printBatches} دفعة طباعة.`);
+      : `فُرّغت الجهة «${ent.name}»: حُذف ${r.done.beneficiaries} مستفيد و${r.done.printBatches} دفعة طباعة. الجهة وحساباتها باقية.`);
     setDone((d) => `${d} نسخة احتياطية قبل الحذف: ${r.done.backup}`);
     setWhat(null);
-    if (what === 'entity') setEntityId('');
   }
 
   const ready = ent && typed.trim() === ent.name && password;
@@ -279,14 +278,14 @@ function Danger({ entities, onDone }) {
         </label>
         <button type="button" onClick={() => open('photos')} className={`${btn.warn} h-11`}><Icon name="x" size={14} />حذف كل صور الجهة</button>
         <button type="button" onClick={() => open('entity')} className="inline-flex items-center gap-1 h-11 px-3 rounded-lg text-xs font-semibold bg-[#B42318] hover:bg-[#912018] text-white">
-          <Icon name="x" size={14} />حذف الجهة بالكامل
+          <Icon name="x" size={14} />تفريغ الجهة (حذف كل محتواها)
         </button>
       </div>
       {err && !what && <p role="alert" className="m-0 text-sm text-[#B42318]">{err}</p>}
       {done && <p className="m-0 text-sm text-[#126B33] break-all">{done}</p>}
 
       {what && ent && summary && (
-        <Dialog title={what === 'photos' ? `حذف كل صور «${ent.name}»` : `حذف الجهة «${ent.name}» بالكامل`} sticky onClose={() => !busy && setWhat(null)}>
+        <Dialog title={what === 'photos' ? `حذف كل صور «${ent.name}»` : `تفريغ الجهة «${ent.name}»`} sticky onClose={() => !busy && setWhat(null)}>
           <div className="text-sm flex flex-col gap-1.5">
             {what === 'photos' ? (
               <span>ستُفصل <b>{summary.photos}</b> صورة عن أصحابها ويُنقل مجلد الصور (<b>{summary.files}</b> ملف) إلى سلة المحذوفات. بيانات المستفيدين تبقى كما هي.</span>
@@ -295,10 +294,10 @@ function Danger({ entities, onDone }) {
                 <span>سيُحذف نهائيًا:</span>
                 <ul className="m-0 pr-5">
                   <li><b>{summary.beneficiaries}</b> مستفيد مع سجل تغييراتهم</li>
-                  <li><b>{summary.users}</b> حساب للجهة</li>
                   <li><b>{summary.printBatches}</b> دفعة طباعة</li>
                   <li>مجلد الصور (<b>{summary.files}</b> ملف) يُنقل إلى سلة المحذوفات</li>
                 </ul>
+                <span className="text-[#126B33]">تبقى الجهة باسمها ورمزها، وتبقى حساباتها (<b>{summary.users}</b>)، وتستطيع الاستيراد إليها من جديد.</span>
               </>
             )}
             <span className="font-semibold text-[#B42318]">لا يمكن التراجع عن هذا من سجل العمليات؛ الاسترجاع من النسخة الاحتياطية فقط.</span>

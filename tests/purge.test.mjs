@@ -39,11 +39,11 @@ test('delete photos unlinks and moves folder to trash, keeps data', async () => 
   assert.equal((await db.get('SELECT photo_file FROM beneficiaries WHERE id = 10')).photo_file, null);
 });
 
-test('purge entity removes everything of that entity only', async () => {
+test('emptying an entity removes its content, keeps the entity and its users', async () => {
   const r = await P.purgeEntity({ entityId: 3, password: 'secret1', typedName: 'الجمارك' }, admin);
   assert.equal(r.beneficiaries, 1);
-  assert.equal(r.users, 1);
-  assert.equal((await db.get('SELECT COUNT(*) n FROM entities WHERE id = 3')).n, 0);
-  assert.equal((await db.get('SELECT COUNT(*) n FROM users WHERE id = 2')).n, 0);
+  assert.equal((await db.get('SELECT COUNT(*) n FROM beneficiaries WHERE entity_id = 3')).n, 0);
+  assert.equal((await db.get('SELECT COUNT(*) n FROM entities WHERE id = 3')).n, 1);
+  assert.equal((await db.get('SELECT COUNT(*) n FROM users WHERE id = 2')).n, 1);
   assert.equal((await db.get('SELECT COUNT(*) n FROM beneficiaries WHERE id = 20')).n, 1);
 });
