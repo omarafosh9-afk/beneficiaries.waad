@@ -51,3 +51,16 @@ export async function applyImportAction(formData) {
     return { result };
   });
 }
+
+// حذف جهة بالكامل أو صورها كلها: بكلمة مرور حساب TPA واسم الجهة.
+export async function purgeSummaryAction(entityId) {
+  return guard(async () => ({ summary: await (await import('../../lib/entity-purge.js')).purgeSummary(entityId) }));
+}
+
+export async function deleteEntityPhotosAction(input) {
+  return guard(async (me) => ({ done: await (await import('../../lib/entity-purge.js')).deleteEntityPhotos(input, me, actorName(me)) }));
+}
+
+export async function purgeEntityAction(input) {
+  return guard(async (me) => ({ done: await (await import('../../lib/entity-purge.js')).purgeEntity(input, me) }));
+}

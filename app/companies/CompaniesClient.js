@@ -1,8 +1,8 @@
 'use client';
 
 import { useState } from 'react';
-import { createEntityAction, renameEntityAction, deleteEntityAction, previewImportAction, applyImportAction } from './actions';
-import { btn, Icon } from '../review/ui';
+import { createEntityAction, renameEntityAction, deleteEntityAction, previewImportAction, applyImportAction, purgeSummaryAction, deleteEntityPhotosAction, purgeEntityAction } from './actions';
+import { btn, Icon, Dialog } from '../review/ui';
 
 const input = 'h-11 px-3 border border-[#D5DCE6] rounded-[10px] bg-white font-normal';
 const card = 'bg-white border border-[#E3E8EF] rounded-2xl p-4 md:p-5 flex flex-col gap-3';
@@ -219,7 +219,104 @@ export default function CompaniesClient({ initialEntities }) {
           </p>
         )}
       </section>
+
+      <Danger entities={entities} onDone={(list) => setEntities(list)} />
     </>
+  );
+}
+
+// منطقة الخطر: حذف صور جهة كلها، أو حذف الجهة بالكامل. يلزم اسم الجهة وكلمة مرور الحساب.
+function Danger({ entities, onDone }) {
+  const [entityId, setEntityId] = useState('');
+  const [what, setWhat] = useState(null); // 'photos' | 'entity'
+  const [summary, setSummary] = useState(null);
+  const [typed, setTyped] = useState('');
+  const [password, setPassword] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  const [done, setDone] = useState(null);
+  const ent = entities.find((x) => String(x.id) === String(entityId));
+
+  async function open(kind) {
+    setErr(''); setDone(null);
+    if (!ent) return setErr('اختر الجهة.');
+    const r = await purgeSummaryAction(ent.id);
+    if (!r.ok) return setErr(r.error);
+    setSummary(r.summary); setTyped(''); setPassword(''); setWhat(kind);
+  }
+
+  async function run() {
+    setBusy(true); setErr('');
+    const input = { entityId: ent.id, password, typedName: typed };
+    const r = what === 'photos' ? await deleteEntityPhotosAction(input) : await purgeEntityAction(input);
+    setBusy(false);
+    if (!r.ok) return setErr(r.error);
+    onDone(r.entities);
+    setDone(what === 'photos'
+      ? `حُذفت صور «${ent.name}»: فُصلت ${r.done.unlinked} صورة عن أصحابها${r.done.trash ? `، ونُقل المجلد (${r.done.files} ملف) إلى سلة المحذوفات` : ''}.`
+      : `حُذفت الجهة «${ent.name}» بالكامل: ${r.done.beneficiaries} مستفيد، ${r.done.users} حساب، ${r.done.printBatches} دفعة طباعة.`);
+    setDone((d) => `${d} نسخة احتياطية قبل الحذف: ${r.done.backup}`);
+    setWhat(null);
+    if (what === 'entity') setEntityId('');
+  }
+
+  const ready = ent && typed.trim() === ent.name && password;
+  return (
+    <section className="bg-white border border-[#F4C7C3] rounded-2xl p-4 md:p-5 flex flex-col gap-3">
+      <h2 className="m-0 text-base font-bold text-[#B42318]">منطقة الخطر</h2>
+      <p className="m-0 text-[13px] text-[#5B6475]">
+        حذف نهائي من الواجهة. قبل التنفيذ تُؤخذ نسخة احتياطية كاملة من القاعدة، ومجلد الصور يُنقل إلى سلة المحذوفات على السيرفر ولا يُمحى.
+      </p>
+      <div className="flex flex-wrap items-end gap-2.5">
+        <label className="flex flex-col gap-1 text-[13px] font-semibold">الجهة
+          <select className={input} value={entityId} onChange={(e) => { setEntityId(e.target.value); setDone(null); setErr(''); }}>
+            <option value="">اختر الجهة</option>
+            {entities.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
+          </select>
+        </label>
+        <button type="button" onClick={() => open('photos')} className={`${btn.warn} h-11`}><Icon name="x" size={14} />حذف كل صور الجهة</button>
+        <button type="button" onClick={() => open('entity')} className="inline-flex items-center gap-1 h-11 px-3 rounded-lg text-xs font-semibold bg-[#B42318] hover:bg-[#912018] text-white">
+          <Icon name="x" size={14} />حذف الجهة بالكامل
+        </button>
+      </div>
+      {err && !what && <p role="alert" className="m-0 text-sm text-[#B42318]">{err}</p>}
+      {done && <p className="m-0 text-sm text-[#126B33] break-all">{done}</p>}
+
+      {what && ent && summary && (
+        <Dialog title={what === 'photos' ? `حذف كل صور «${ent.name}»` : `حذف الجهة «${ent.name}» بالكامل`} onClose={() => !busy && setWhat(null)}>
+          <div className="text-sm flex flex-col gap-1.5">
+            {what === 'photos' ? (
+              <span>ستُفصل <b>{summary.photos}</b> صورة عن أصحابها ويُنقل مجلد الصور (<b>{summary.files}</b> ملف) إلى سلة المحذوفات. بيانات المستفيدين تبقى كما هي.</span>
+            ) : (
+              <>
+                <span>سيُحذف نهائيًا:</span>
+                <ul className="m-0 pr-5">
+                  <li><b>{summary.beneficiaries}</b> مستفيد مع سجل تغييراتهم</li>
+                  <li><b>{summary.users}</b> حساب للجهة</li>
+                  <li><b>{summary.printBatches}</b> دفعة طباعة</li>
+                  <li>مجلد الصور (<b>{summary.files}</b> ملف) يُنقل إلى سلة المحذوفات</li>
+                </ul>
+              </>
+            )}
+            <span className="font-semibold text-[#B42318]">لا يمكن التراجع عن هذا من سجل العمليات؛ الاسترجاع من النسخة الاحتياطية فقط.</span>
+          </div>
+          <label className="flex flex-col gap-1 text-[13px] font-semibold">اكتب اسم الجهة للتأكيد: «{ent.name}»
+            <input className={input} value={typed} onChange={(e) => setTyped(e.target.value)} autoComplete="off" />
+          </label>
+          <label className="flex flex-col gap-1 text-[13px] font-semibold">كلمة مرور حسابك
+            <input type="password" className={input} value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" />
+          </label>
+          {err && <p role="alert" className="m-0 text-sm text-[#B42318]">{err}</p>}
+          <div className="flex gap-2">
+            <button type="button" disabled={!ready || busy} onClick={run}
+              className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-lg text-[13px] bg-[#B42318] hover:bg-[#912018] text-white font-semibold disabled:opacity-50 disabled:cursor-not-allowed">
+              {busy ? 'جارٍ الحذف…' : 'حذف نهائي'}
+            </button>
+            <button type="button" disabled={busy} onClick={() => setWhat(null)} className={btn.ghost}>إلغاء</button>
+          </div>
+        </Dialog>
+      )}
+    </section>
   );
 }
 
