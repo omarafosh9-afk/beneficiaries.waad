@@ -20,7 +20,7 @@ function toDmy(dob) {
 }
 
 export default function EditDrawer({ m, isTpa, onClose, onSaved }) {
-  const [form, setForm] = useState({ name: m.name, jobNo: m.jobNo || '', relation: m.relation, dob: toDmy(m.dob), benStatus: m.benStatus || 'نشط', reason: '' });
+  const [form, setForm] = useState({ name: m.name, jobNo: m.jobNo || '', relation: m.relation, dob: toDmy(m.dob), phone: m.phone || '', benStatus: m.benStatus || 'نشط', reason: '' });
   const [file, setFile] = useState(null);
   const [preview, setPreview] = useState(null);
   const [error, setError] = useState('');
@@ -40,7 +40,7 @@ export default function EditDrawer({ m, isTpa, onClose, onSaved }) {
     const fd = new FormData();
     fd.set('id', m.id);
     fd.set('version', m.version);
-    for (const k of ['name', 'jobNo', 'relation', 'dob', 'reason', ...(isTpa ? ['benStatus'] : [])]) fd.set(k, form[k]);
+    for (const k of ['name', 'jobNo', 'relation', 'dob', 'phone', 'reason', ...(isTpa ? ['benStatus'] : [])]) fd.set(k, form[k]);
     if (file) fd.set('photo', file);
     if (confirmMerge) fd.set('confirmMerge', '1');
     const r = await editAction(fd);
@@ -116,6 +116,11 @@ export default function EditDrawer({ m, isTpa, onClose, onSaved }) {
                 className="h-10 px-3 border border-[#D5DCE6] rounded-[10px] font-normal text-left tabular-nums tracking-wide" />
             </label>
           </div>
+          <label className="flex flex-col gap-1.5 font-semibold text-[#344054]">
+            رقم الهاتف
+            <input value={form.phone} onChange={set('phone')} dir="ltr" type="tel" inputMode="tel" autoComplete="off" maxLength={20} placeholder="09XXXXXXXX"
+              className="h-10 px-3 border border-[#D5DCE6] rounded-[10px] font-normal text-left tabular-nums" />
+          </label>
           {isTpa && (
             <label className="flex flex-col gap-1.5 font-semibold text-[#344054]">
               حالة المستفيد

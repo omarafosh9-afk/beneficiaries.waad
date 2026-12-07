@@ -1,7 +1,7 @@
 'use server';
 
 import { requireUser, scopeEntity, actorName } from '../../lib/auth.js';
-import { ENTITY_CODES, parseDob } from '../../lib/derive.js';
+import { ENTITY_CODES, parseDob, parsePhone } from '../../lib/derive.js';
 import { preparePhoto, writePhoto } from '../../lib/photos.js';
 import { onCloudflare } from '../../lib/db.js';
 import { withOperation } from '../../lib/operations.js';
@@ -64,13 +64,15 @@ export async function addAction(formData) {
     if (!entityId) throw new Error('اختر جهة العمل.');
     const dob = parseDob(formData.get('dob'));
     if (dob === null) throw new Error('صيغة المواليد غير صحيحة (اكتبه يوم/شهر/سنة، مثل 05/11/2014).');
+    const phone = parsePhone(formData.get('phone'));
+    if (phone === null) throw new Error('رقم الهاتف غير صحيح (أرقام فقط، 7–15 رقمًا).');
     const photo = await readPhoto(formData);
     const photoFile = photo ? `new-${Date.now()}.webp` : null;
     if (photo) await writePhoto(ENTITY_CODES[entityId], photoFile, photo);
     const view = await withOperation(
       { kind: 'add', title: (v) => `إضافة: ${v?.name || ''}`, addedIds: (v) => [v?.id], actor: actorName(u) },
       () => addBeneficiary(
-        { entityId, jobNo: formData.get('jobNo'), name: formData.get('name'), relation: formData.get('relation'), dob, photoFile },
+        { entityId, jobNo: formData.get('jobNo'), name: formData.get('name'), relation: formData.get('relation'), dob, phone, photoFile },
         actorName(u)
       )
     );
@@ -85,6 +87,7 @@ export async function editAction(formData) {
     if (!b || (u.role === 'entity' && b.entity_id !== u.entityId)) throw new Error('السجل غير موجود.');
     const dob = parseDob(formData.get('dob'));
     if (dob === null) throw new Error('صيغة المواليد غير صحيحة (اكتبه يوم/شهر/سنة، مثل 05/11/2014).');
+    if (parsePhone(formData.get('phone')) === null) throw new Error('رقم الهاتف غير صحيح (أرقام فقط، 7–15 رقمًا).');
     // رقم وظيفي لعائلة أخرى: يُعرض الضمّ للتأكيد قبل أي حفظ (تكرار الأسماء تنبيه لا منع).
     const confirmMerge = formData.get('confirmMerge') === '1';
     if (!confirmMerge && /^\d{1,10}$/.test(String(formData.get('jobNo') || ''))) {
@@ -119,6 +122,7 @@ async function saveEdit(u, formData, b, id, dob, confirmMerge) {
       jobNo: formData.get('jobNo'),
       relation: formData.get('relation'),
       dob,
+      phone: parsePhone(formData.get('phone')),
       reason: formData.get('reason'),
       photoFile,
       confirmMerge,

@@ -6,7 +6,7 @@ import { Icon, btn, RELATIONS, relLabel } from './ui';
 import { maskDmy } from './EditDrawer';
 
 export default function AddDrawer({ entities, entityId, onClose, onSaved }) {
-  const [form, setForm] = useState({ entityId: entityId || '', jobNo: '', name: '', relation: 'ابن', dob: '' });
+  const [form, setForm] = useState({ entityId: entityId || '', jobNo: '', name: '', relation: 'ابن', dob: '', phone: '' });
   const [file, setFile] = useState(null);
   const [preview, setPreview] = useState(null);
   const [error, setError] = useState('');
@@ -88,6 +88,11 @@ export default function AddDrawer({ entities, entityId, onClose, onSaved }) {
                 className={`${input} text-left tabular-nums tracking-wide`} />
             </label>
           </div>
+          <label className="flex flex-col gap-1.5 font-semibold text-[#344054]">
+            رقم الهاتف <span className="text-xs font-normal text-[#5B6475]">(اختياري)</span>
+            <input value={form.phone} onChange={set('phone')} dir="ltr" type="tel" inputMode="tel" autoComplete="off" maxLength={20} placeholder="09XXXXXXXX"
+              className={`${input} text-left tabular-nums`} />
+          </label>
           <p className="m-0 text-[13px] text-[#5B6475]">الرقم الوظيفي يجمع أفراد العائلة: اكتب رقم عائلة موجودة لإضافته إليها. بدونه يُضاف في عائلة مستقلة، ويمكن ضمّه لاحقًا بتعديل الرقم.</p>
           {error && <p role="alert" className="m-0 text-[#B42318] font-semibold">{error}</p>}
         </div>

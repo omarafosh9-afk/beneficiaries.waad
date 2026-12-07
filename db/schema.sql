@@ -94,3 +94,6 @@ CREATE TABLE operation_items (
   after TEXT NOT NULL
 );
 CREATE INDEX idx_op_items ON operation_items(op_id);
+
+-- v5: رقم الهاتف
+ALTER TABLE beneficiaries ADD COLUMN phone TEXT;

@@ -28,6 +28,7 @@ export async function GET(request) {
     'اسم المستفيد': r.name,
     'صلة القرابة': r.relation,
     'المواليد': /^\d{4}-\d{2}-\d{2}$/.test(r.dob) ? `${r.dob.slice(8, 10)}/${r.dob.slice(5, 7)}/${r.dob.slice(0, 4)}` : r.dob,
+    'رقم الهاتف': r.phone || '',
     'رقم البطاقة': r.card,
     'الحالة': STATUS_AR[r.status] || r.status,
     'حالة المستفيد': r.benStatus,
