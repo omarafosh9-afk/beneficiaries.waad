@@ -6,6 +6,7 @@ import { preparePhoto, writePhoto } from '../../lib/photos.js';
 import { onCloudflare } from '../../lib/db.js';
 import { withOperation } from '../../lib/operations.js';
 import { canViewCards,redactCards } from '../../lib/cards.js';
+import { previewMarkPrinted, markPrinted } from '../../lib/print-return.js';
 import {
   searchFamilies, familyMembers, moveToFamily,
   approve, previewApproval, addBeneficiary, jobMergeInfo, setBenStatus, previewFixRelations, fixRelations, softDelete, restoreDeleted, editBeneficiary, getBeneficiary, returnForEdit, previewForward, forward,
@@ -191,5 +192,17 @@ export async function previewForwardAction(target) {
 export async function forwardAction(target) {
   return guard(['tpa'], async (u) => ({
     batches: await op(u, 'forward', 'ترحيل إلى شركة التأمين', opScope(u, target), () => forward(scopedTarget(u, target), actorName(u))),
+  }));
+}
+
+// تحويل يدوي من مرحّل إلى مطبوع (TPA فقط) — يُسجَّل في سجل العمليات ويمكن التراجع عنه.
+export async function previewMarkPrintedAction(target) {
+  return guard(['tpa'], async (u) => ({ counts: await previewMarkPrinted(scopedTarget(u, target)) }));
+}
+
+export async function markPrintedAction(target, date) {
+  return guard(['tpa'], async (u) => ({
+    result: await op(u, 'print', (r) => `تحويل يدوي إلى مطبوع (${r?.printed ?? ''}) بتاريخ ${r?.date ?? ''}`, opScope(u, target),
+      () => markPrinted(scopedTarget(u, target), date, actorName(u))),
   }));
 }

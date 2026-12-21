@@ -57,3 +57,15 @@ test('preview flags problems; commit writes only valid rows, sets printed + date
 test('file without the date column is rejected',async()=>{
   await assert.rejects(R.previewPrintReturn(batchId,file([['رقم البطاقة'],['JFZ2026100001']])),/Pdate/);
 });
+test('manual forwarded→printed conversion by ids with chosen date; ignores non-forwarded; undoable',async()=>{
+  await db.run("UPDATE beneficiaries SET review_status='forwarded',printed_at=NULL WHERE id IN (1,2)");
+  await db.run("UPDATE beneficiaries SET review_status='correct' WHERE id=3");
+  const t={ids:[1,2,3]};
+  assert.deepEqual(await R.previewMarkPrinted(t),{forwarded:2,other:1});
+  await assert.rejects(R.markPrinted(t,'2999-01-01','t'),/المستقبل/);
+  const r=await R.markPrinted(t,'2026-12-19','t');
+  assert.equal(r.printed,2);
+  assert.deepEqual({...await db.get('SELECT review_status s,printed_at d FROM beneficiaries WHERE id=2')},{s:'printed',d:'2026-12-19'});
+  assert.equal((await db.get('SELECT review_status s FROM beneficiaries WHERE id=3')).s,'correct');
+  await assert.rejects(R.markPrinted(t,'2026-12-19','t'),/لا توجد/);
+});

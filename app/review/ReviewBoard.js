@@ -9,7 +9,7 @@ import {
   records, membersLabel, cardsLabel,
 } from './ui';
 import {
-  previewApprovalAction, approveAction, returnAction, deleteAction, restoreAction,
+  previewApprovalAction, approveAction, previewMarkPrintedAction, markPrintedAction, returnAction, deleteAction, restoreAction,
   previewFixRelationsAction, fixRelationsAction,
 } from './actions';
 import EditDrawer from './EditDrawer';
@@ -155,7 +155,7 @@ export default function ReviewBoard({ mode, user, entities: ENTITIES = [] }) {
   const rows = useMemo(() => (data ? (data.families ? data.families.flatMap((f) => f.members) : data.rows) : []), [data]);
   // في فلتر خلط الجنس يُحدَّد أي سجل غير مرحَّل للتصحيح الجماعي؛ غير ذلك TPA تحدد الجاهز للترحيل فقط.
   const canSelect = useCallback(
-    (m) => !m.deleted && (isTpa && completeness !== 'gender' ? isReady(m) : !LOCKED.has(m.status)),
+    (m) => !m.deleted && (isTpa && tab === 'forwarded' ? m.status === 'forwarded' : isTpa && completeness !== 'gender' ? isReady(m) : !LOCKED.has(m.status)),
     [isTpa, completeness]
   );
   const selectable = rows.filter(canSelect);
@@ -189,6 +189,20 @@ export default function ReviewBoard({ mode, user, entities: ENTITIES = [] }) {
     setSel(new Set());
     setAllMatching(false);
     say(`تم الاعتماد: ${records(r.result.approved)}${r.result.incompleteCount ? ` — لم يُعتمد ${records(r.result.incompleteCount)} لنقص البيانات` : ''}`);
+    reload();
+  }
+  async function openPrinted() {
+    const r = await previewMarkPrintedAction(target);
+    if (!r.ok) return say(r.error);
+    setDialog({ kind: 'printed', target, counts: r.counts, date: new Date().toISOString().slice(0, 10) });
+  }
+  async function doPrinted() {
+    const r = await markPrintedAction(dialog.target, dialog.date);
+    setDialog(null);
+    if (!r.ok) return say(r.error);
+    setSel(new Set());
+    setAllMatching(false);
+    say(`تم تحويل ${records(r.result.printed)} إلى «مطبوع» بتاريخ ${r.result.date}`);
     reload();
   }
   async function approveOne(m) {
@@ -374,6 +388,11 @@ export default function ReviewBoard({ mode, user, entities: ENTITIES = [] }) {
             <button type="button" className={btn.warn} onClick={openFixRel}><Icon name="check" size={14} />تصحيح الصلة {selCount === null || !sel.size ? '(كل المطابق)' : `(${selCount})`}</button>
           )}
           <button type="button" className={btn.ghost} onClick={() => setAdding(true)}><Icon name="plus" />إضافة مستفيد</button>
+          {isTpa && tab === 'forwarded' && (
+            <button type="button" className={btn.primary} disabled={!allMatching && !sel.size} onClick={openPrinted}>
+              <Icon name="check" strokeWidth={2.4} />تحويل إلى مطبوع {selCount === null ? '(كل المطابق)' : `(${selCount})`}
+            </button>
+          )}
           {isTpa ? null : (
             <button type="button" className={btn.primary} disabled={!allMatching && !sel.size} onClick={() => openApprove()}>
               <Icon name="check" strokeWidth={2.4} />اعتماد المحدد {selCount === null ? '(كل المطابق)' : `(${selCount})`}
@@ -481,6 +500,20 @@ export default function ReviewBoard({ mode, user, entities: ENTITIES = [] }) {
 
       {dialog?.kind === 'export' && <ExportDialog query={query} canViewCards={canViewCards} scopeLabel={data?.sequenceTrial?'عينة 40 موظفًا — التسلسل الجديد':data?.sequenceTrialAvailable?'القائمة العامة — التسلسل الأصلي، وليس ترتيب العينة':null} onClose={() => setDialog(null)} />}
       {dialog?.kind === 'cards' && <CardNumberingDialog entityId={Number(entity)} onClose={() => setDialog(null)} onIssued={reload} />}
+      {dialog?.kind === 'printed' && (
+        <Dialog title="تحويل من مرحّل إلى مطبوع" onClose={() => setDialog(null)}>
+          <Count bg="#E6F6F4" fg="#0F766E" label="ستصبح «مطبوع»" n={dialog.counts.forwarded} />
+          {!!dialog.counts.other && <Count bg="#F2F4F7" fg="#344054" label="لن تتغير (ليست «مرحّل»)" n={dialog.counts.other} />}
+          <label className="flex flex-col gap-1.5 text-sm font-semibold">تاريخ الطباعة
+            <input type="date" dir="ltr" value={dialog.date} max={new Date().toISOString().slice(0, 10)} min="2020-01-01" onChange={(e) => setDialog({ ...dialog, date: e.target.value })} className="h-11 px-3 border border-[#D5DCE6] rounded-[10px] bg-white w-48" />
+          </label>
+          <p className="m-0 text-xs text-[#5B6475]">يُسجَّل في سجل العمليات ويمكن التراجع عنه. للتسجيل الجماعي بتواريخ مختلفة استخدم «ملف المطبوع» في صفحة المطبعة.</p>
+          <div className="flex flex-wrap gap-2">
+            <button type="button" className={btn.primary} disabled={!dialog.counts.forwarded || !dialog.date} onClick={doPrinted}><Icon name="check" strokeWidth={2.4} />تأكيد التحويل</button>
+            <button type="button" className={btn.ghost} onClick={() => setDialog(null)}>إلغاء</button>
+          </div>
+        </Dialog>
+      )}
       {dialog?.kind === 'approve' && (
         <Dialog title="اعتماد السجلات المحددة" onClose={() => setDialog(null)}>
           <Count bg="#E7F6EC" fg="#126B33" label="ستُعتمد وتصبح «صحيح»" n={dialog.counts.approve} />
