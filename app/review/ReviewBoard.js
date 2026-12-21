@@ -156,7 +156,7 @@ export default function ReviewBoard({ mode, user, entities: ENTITIES = [] }) {
   // في فلتر خلط الجنس يُحدَّد أي سجل غير مرحَّل للتصحيح الجماعي؛ غير ذلك TPA تحدد الجاهز للترحيل فقط.
   const canSelect = useCallback(
     (m) => !m.deleted && (isTpa && ['forwarded', 'printed', 'reprint'].includes(tab) ? m.status === tab : isTpa && completeness !== 'gender' ? isReady(m) : !LOCKED.has(m.status)),
-    [isTpa, completeness]
+    [isTpa, completeness, tab]
   );
   const selectable = rows.filter(canSelect);
   const allVisSel = selectable.length > 0 && selectable.every((m) => sel.has(m.id));
