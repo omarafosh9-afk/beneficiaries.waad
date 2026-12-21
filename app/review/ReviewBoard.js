@@ -791,11 +791,11 @@ function Row({ m, cols, canViewCards, showPreviousSeq, flat, isTpa, selected, se
         {changed('dob') && <Prev value={dobText(m.prev.dob)} ltr />}
         {m.phone && <span dir="ltr" title="رقم الهاتف" className={`text-xs tabular-nums ${changed('phone') ? 'text-[#1D4ED8]' : 'text-[#5B6475]'}`}>☎ {m.phone}</span>}
         {changed('phone') && <Prev value={m.prev.phone || '—'} ltr />}
-        {m.printedAt && <span dir="ltr" title="تاريخ الطباعة" className="text-xs tabular-nums text-[#0F766E]">🖨 {m.printedAt}</span>}
       </div>
       <div className="px-2 py-1.5 flex flex-col items-start gap-1">
         <StatusBadge status={m.status} />
         {m.batch && <span className="text-xs text-[#5B6475]">دفعة الطباعة {m.batch}</span>}
+        {m.printedAt && <span dir="ltr" title="تاريخ الطباعة" className="text-xs tabular-nums text-[#0F766E]">{m.printedAt}</span>}
         {!isTpa && m.status === 'pending' && missingOf(m).length > 0 && (
           <span className="text-xs font-semibold text-[#B42318]">ناقص: {missingOf(m).join('، ')}</span>
         )}
