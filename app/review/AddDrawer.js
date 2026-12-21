@@ -2,8 +2,7 @@
 // لوحة إضافة مستفيد جديد: يأخذ التسلسل التالي لآخر تسلسل في جهته، ويُضاف بحالة «بانتظار التحقق».
 import { useState } from 'react';
 import { addAction } from './actions';
-import { Icon, btn, RELATIONS, relLabel } from './ui';
-import { maskDmy } from './EditDrawer';
+import { Icon, btn, RELATIONS, relLabel, maskBirthYear } from './ui';
 
 export default function AddDrawer({ entities, entityId, onClose, onSaved }) {
   const [form, setForm] = useState({ entityId: entityId || '', jobNo: '', name: '', relation: 'ابن', dob: '', phone: '' });
@@ -83,8 +82,8 @@ export default function AddDrawer({ entities, entityId, onClose, onSaved }) {
               </select>
             </label>
             <label className="flex flex-col gap-1.5 font-semibold text-[#344054]">
-              المواليد
-              <input value={form.dob} onChange={set('dob', maskDmy)} dir="ltr" inputMode="numeric" autoComplete="off" placeholder="dd/mm/yyyy" maxLength={10}
+              سنة الميلاد
+              <input value={form.dob} onChange={set('dob', maskBirthYear)} dir="ltr" inputMode="numeric" autoComplete="off" placeholder="1986" pattern="[0-9]{4}" maxLength={4}
                 className={`${input} text-left tabular-nums tracking-wide`} />
             </label>
           </div>

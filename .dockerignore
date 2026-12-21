@@ -2,6 +2,7 @@ node_modules
 .next
 .git
 data
+outputs
 public/storage
 docs
 tests

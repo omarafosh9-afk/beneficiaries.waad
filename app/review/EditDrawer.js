@@ -2,25 +2,11 @@
 // لوحة تعديل بيانات مستفيد (جهة العمل وTPA): سبب إلزامي وصورة اختيارية.
 import { useRef, useState } from 'react';
 import { editAction } from './actions';
-import { Icon, Photo, btn, RELATIONS, relLabel } from './ui';
+import { Icon, Photo, btn, RELATIONS, relLabel, dobText, maskBirthYear } from './ui';
 import MoveFamily from './MoveFamily';
 
-// تاريخ الميلاد يُكتب أرقامًا متتالية (مثل 05112014) وتُضاف الشرطات تلقائيًا: dd/mm/yyyy.
-export function maskDmy(v) {
-  const d = String(v).replace(/\D/g, '').slice(0, 8);
-  if (d.length <= 2) return d;
-  if (d.length <= 4) return `${d.slice(0, 2)}/${d.slice(2)}`;
-  return `${d.slice(0, 2)}/${d.slice(2, 4)}/${d.slice(4)}`;
-}
-
-// المخزّن YYYY-MM-DD ← dd/mm/yyyy في الحقل (سنة فقط تبقى كما هي).
-function toDmy(dob) {
-  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dob || '');
-  return m ? `${m[3]}/${m[2]}/${m[1]}` : dob || '';
-}
-
 export default function EditDrawer({ m, isTpa, onClose, onSaved }) {
-  const [form, setForm] = useState({ name: m.name, jobNo: m.jobNo || '', relation: m.relation, dob: toDmy(m.dob), phone: m.phone || '', benStatus: m.benStatus || 'نشط', reason: '' });
+  const [form, setForm] = useState({ name: m.name, jobNo: m.jobNo || '', relation: m.relation, dob: dobText(m.dob), phone: m.phone || '', benStatus: m.benStatus || 'نشط', reason: '' });
   const [file, setFile] = useState(null);
   const [preview, setPreview] = useState(null);
   const [error, setError] = useState('');
@@ -110,9 +96,9 @@ export default function EditDrawer({ m, isTpa, onClose, onSaved }) {
               </select>
             </label>
             <label className="flex flex-col gap-1.5 font-semibold text-[#344054]">
-              المواليد
-              <input value={form.dob} onChange={(e) => { setForm({ ...form, dob: maskDmy(e.target.value) }); setError(''); }}
-                dir="ltr" inputMode="numeric" autoComplete="off" placeholder="dd/mm/yyyy" maxLength={10}
+              سنة الميلاد
+              <input value={form.dob} onChange={(e) => { setForm({ ...form, dob: maskBirthYear(e.target.value) }); setError(''); }}
+                dir="ltr" inputMode="numeric" autoComplete="off" placeholder="1986" pattern="[0-9]{4}" maxLength={4}
                 className="h-10 px-3 border border-[#D5DCE6] rounded-[10px] font-normal text-left tabular-nums tracking-wide" />
             </label>
           </div>

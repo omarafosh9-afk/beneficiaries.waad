@@ -68,6 +68,20 @@ test('sorting by name, job and direction', async () => {
   assert.deepEqual(fam, ['33410', '33587']);
 });
 
+test('card sorting is natural, bidirectional, blanks last and consistent with export',async()=>{
+  const saved=await db.all('SELECT id,issued_card FROM beneficiaries WHERE entity_id=2');
+  try{
+    for(const [id,card]of [[1,'JFZ2026100001S10'],[2,'JFZ2026100001S2'],[3,null],[4,'JFZ2026100002']])await db.run('UPDATE beneficiaries SET issued_card=? WHERE id=?',[card,id]);
+    for(const [dir,expected]of [['asc',[2,1,4,3]],['desc',[4,1,2,3]]]){
+      const filter={entityId:2,sort:'card',dir,grouped:false};
+      assert.deepEqual((await B.listBeneficiaries(filter)).rows.map(r=>r.id),expected);
+      assert.deepEqual((await B.exportRows(filter)).map(r=>r.id),expected);
+    }
+    const grouped=await B.listBeneficiaries({entityId:2,sort:'card',dir:'asc',grouped:true});
+    assert.deepEqual(grouped.families[0].members.map(r=>r.id),[2,1,3]);
+  }finally{for(const r of saved)await db.run('UPDATE beneficiaries SET issued_card=? WHERE id=?',[r.issued_card,r.id]);}
+});
+
 test('approve only pending, scoped to entity', async () => {
   const r = await B.approve({ ids: [1, 5] }, 'test', 2);
   assert.equal(r.approved, 1);
@@ -97,17 +111,20 @@ test('incomplete and needs_edit cannot be approved; forward only ready, per enti
   assert.equal(await status(3), 'pending');
   const pv = await B.previewForward({ ids: [1, 2, 3, 5] });
   assert.equal(pv.ready, 3);
-  const batches = await B.forward({ ids: [1, 2, 3, 5] }, 'tpa');
-  assert.equal(batches.length, 2);
-  assert.equal(await status(1), 'forwarded');
+  await assert.rejects(B.forward({ ids: [1, 2, 3, 5] }, 'tpa'),/اختر المطبعة/);
+  assert.equal((await B.listBatches()).length,0);
+  await db.run("UPDATE beneficiaries SET review_status='forwarded' WHERE id=1");
   const b1 = await B.getBeneficiary(1);
   await assert.rejects(B.editBeneficiary({ id: 1, version: b1.version, name: 'x y', relation: b1.relation, dob: b1.dob, reason: 'r' }, 't'), /مقفل/);
-  assert.equal((await B.listBatches()).length, 2);
+  assert.equal((await B.listBatches()).length, 0);
 });
 
-test('legacy adapter round-trips without spurious changes', async () => {
+test('legacy adapter removes Jalyana and Customs legacy cards once, then round-trips without spurious changes', async () => {
   const legacy = await B.loadLegacyPeople();
-  assert.equal(await B.saveLegacyPeople(legacy), 0);
+  assert.ok(legacy.filter(p=>p.company==='Jalyana').every(p=>!p.card1&&!p.card2));
+  assert.equal(await B.saveLegacyPeople(legacy), 5);
+  assert.ok((await db.all('SELECT card1,card2 FROM beneficiaries WHERE entity_id IN (2,3)')).every(r=>r.card1===null&&r.card2===null));
+  assert.equal(await B.saveLegacyPeople(await B.loadLegacyPeople()), 0);
   legacy.find((p) => p.id === 5).name = 'يوسف حسين علي المسماري';
   legacy.push({ id: 6, company: 'Cement', name: 'جديد', relation: 'موظف أساسي', card1: 'LCC202500999', photoSlug: 'none' });
   assert.equal(await B.saveLegacyPeople(legacy), 2);

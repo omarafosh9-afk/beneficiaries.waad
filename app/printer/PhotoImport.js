@@ -90,12 +90,6 @@ export default function PhotoImport({ targets }) {
 
   return (
     <>
-      <section className="bg-white border border-[#E3E8EF] rounded-xl px-5 py-3 flex flex-wrap items-center gap-3">
-        <span className="font-semibold">تصدير بيانات المستفيدين (Excel)</span>
-        {targets.map((t) => (
-          <a key={t.id} href={`/api/review/export?entity=${t.id}&grouped=0`} className={btn.ghost}><Icon name="download" />{t.name}</a>
-        ))}
-      </section>
       <form onSubmit={start} className="bg-white border border-[#E3E8EF] rounded-xl p-5 flex flex-col gap-4">
         <div className="flex flex-wrap items-end gap-3">
           <label className="flex flex-col gap-1.5 text-[13px] font-semibold text-[#344054]">

@@ -1,10 +1,11 @@
 'use server';
 
 import { requireUser, scopeEntity, actorName } from '../../lib/auth.js';
-import { ENTITY_CODES, parseDob, parsePhone } from '../../lib/derive.js';
+import { ENTITY_CODES, parseBirthYear, parsePhone, isPrincipal } from '../../lib/derive.js';
 import { preparePhoto, writePhoto } from '../../lib/photos.js';
 import { onCloudflare } from '../../lib/db.js';
 import { withOperation } from '../../lib/operations.js';
+import { canViewCards,redactCards } from '../../lib/cards.js';
 import {
   searchFamilies, familyMembers, moveToFamily,
   approve, previewApproval, addBeneficiary, jobMergeInfo, setBenStatus, previewFixRelations, fixRelations, softDelete, restoreDeleted, editBeneficiary, getBeneficiary, returnForEdit, previewForward, forward,
@@ -19,7 +20,8 @@ function scopedTarget(user, target) {
 async function guard(roles, fn) {
   try {
     const user = await requireUser(roles);
-    return { ok: true, ...(await fn(user)) };
+    const result={ ok: true, ...(await fn(user)) };
+    return user.role==='entity' && !(await canViewCards(user,user.entityId)) ? redactCards(result) : result;
   } catch (e) {
     return { ok: false, error: e.message || 'حدث خطأ غير متوقع.' };
   }
@@ -62,8 +64,8 @@ export async function addAction(formData) {
   return guard(['tpa', 'entity'], async (u) => {
     const entityId = scopeEntity(u, formData.get('entityId'));
     if (!entityId) throw new Error('اختر جهة العمل.');
-    const dob = parseDob(formData.get('dob'));
-    if (dob === null) throw new Error('صيغة المواليد غير صحيحة (اكتبه يوم/شهر/سنة، مثل 05/11/2014).');
+    const dob = parseBirthYear(formData.get('dob'));
+    if (dob === null) throw new Error('اكتب سنة الميلاد فقط من أربعة أرقام، مثل 1986.');
     const phone = parsePhone(formData.get('phone'));
     if (phone === null) throw new Error('رقم الهاتف غير صحيح (أرقام فقط، 7–15 رقمًا).');
     const photo = await readPhoto(formData);
@@ -85,8 +87,8 @@ export async function editAction(formData) {
     const id = Number(formData.get('id'));
     const b = await getBeneficiary(id);
     if (!b || (u.role === 'entity' && b.entity_id !== u.entityId)) throw new Error('السجل غير موجود.');
-    const dob = parseDob(formData.get('dob'));
-    if (dob === null) throw new Error('صيغة المواليد غير صحيحة (اكتبه يوم/شهر/سنة، مثل 05/11/2014).');
+    const dob = parseBirthYear(formData.get('dob'),b.dob);
+    if (dob === null) throw new Error('اكتب سنة الميلاد فقط من أربعة أرقام، مثل 1986.');
     if (parsePhone(formData.get('phone')) === null) throw new Error('رقم الهاتف غير صحيح (أرقام فقط، 7–15 رقمًا).');
     // رقم وظيفي لعائلة أخرى: يُعرض الضمّ للتأكيد قبل أي حفظ (تكرار الأسماء تنبيه لا منع).
     const confirmMerge = formData.get('confirmMerge') === '1';
@@ -97,7 +99,8 @@ export async function editAction(formData) {
 
     if (Number(formData.get('version')) !== b.version) throw new Error('عُدّل هذا السجل للتو من مكان آخر؛ حدّث الصفحة.');
     // ضمّ لعائلة برقم وظيفي قد يغيّر أفرادًا آخرين: يُسجَّل نطاق الجهة.
-    const scope = confirmMerge ? { entityId: b.entity_id } : { ids: [id] };
+    const familyChange=String(formData.get('jobNo')||'').trim()!==(b.job_no||'') || (isPrincipal(formData.get('relation'))&&(formData.get('name')!==b.name||formData.get('relation')!==b.relation));
+    const scope = confirmMerge || familyChange ? { entityId: b.entity_id } : { ids: [id] };
     return op(u, 'edit', `تعديل: ${b.name}`, scope, () => saveEdit(u, formData, b, id, dob, confirmMerge));
   });
 }

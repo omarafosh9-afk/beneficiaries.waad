@@ -1,0 +1,32 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { openDb } from '../lib/db-node.js';
+
+test('fill missing Jalyana sequences preserves existing numbers, other entities and review data', () => {
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'missing-seq-'));
+  const file=path.join(dir,'app.db');
+  const db=openDb(file);
+  const insert=db.prepare(`INSERT INTO beneficiaries (id,entity_id,family_key,name,relation,seq,deleted,review_status,modified_reason,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?)`);
+  for (const [id,e,seq,deleted] of [[1,2,10,0],[2,2,null,0],[3,2,100,1],[4,3,null,0],[5,2,null,0]]) insert.run(id,e,String(id),`Person ${id}`,'ابنة',seq,deleted,'modified','keep reason','before');
+  const run=(apply=false)=>spawnSync(process.execPath,['--no-warnings','scripts/fill-missing-sequences.mjs','--db',file,'--entity','2',...(apply?['--apply']:[])],{encoding:'utf8'});
+  const preview=run();
+  assert.equal(preview.status,0,preview.stderr);
+  assert.equal(db.prepare('SELECT seq FROM beneficiaries WHERE id=2').get().seq,null);
+  const result=run(true);
+  assert.equal(result.status,0,result.stderr);
+  assert.deepEqual(db.prepare('SELECT id,seq FROM beneficiaries ORDER BY id').all().map(r=>[r.id,r.seq]),[[1,10],[2,101],[3,100],[4,null],[5,102]]);
+  assert.equal(db.prepare('SELECT COUNT(*) n FROM beneficiary_events WHERE reason=?').get('استكمال التسلسل العام').n,2);
+  assert.equal(db.prepare('SELECT count FROM operations').get().count,2);
+  assert.equal(db.prepare('SELECT COUNT(*) n FROM operation_items').get().n,2);
+  assert.equal(db.prepare('SELECT modified_reason FROM beneficiaries WHERE id=2').get().modified_reason,'keep reason');
+  assert.equal(db.prepare('SELECT review_status FROM beneficiaries WHERE id=2').get().review_status,'modified');
+  const repeat=run(true);
+  assert.equal(repeat.status,0,repeat.stderr);
+  assert.equal(db.prepare('SELECT COUNT(*) n FROM operations').get().n,1);
+  assert.equal(fs.readdirSync(path.join(dir,'backups')).length,1);
+  db.close();
+});

@@ -1,17 +1,43 @@
 'use client';
 
 import { useState } from 'react';
-import { createEntityAction, renameEntityAction, deleteEntityAction, previewImportAction, applyImportAction, purgeSummaryAction, deleteEntityPhotosAction, purgeEntityAction } from './actions';
+import { createEntityAction, renameEntityAction, deleteEntityAction, previewImportAction, applyImportAction, purgeSummaryAction, deleteEntityPhotosAction, purgeEntityAction, setCardsVisibleAction } from './actions';
 import { btn, Icon, Dialog } from '../review/ui';
 
 const input = 'h-11 px-3 border border-[#D5DCE6] rounded-[10px] bg-white font-normal';
 const card = 'bg-white border border-[#E3E8EF] rounded-2xl p-4 md:p-5 flex flex-col gap-3';
 
+function CompanyNumber({ entities, value, onChange, current, prefix }) {
+  const used = new Set(entities.filter(x => x.id !== current?.id).map(x => x.companyNumber));
+  return (
+    <label className="flex flex-col gap-1 text-[13px] font-semibold">
+      <span className={current ? 'sr-only' : ''}>رقم الشركة</span>
+      <select className={input} value={value ?? ''} onChange={e=>onChange(e.target.value)}>
+        {!current?.companyNumber && <option value="">غير محدد</option>}
+        {Array.from({ length: 25 }, (_, i) => i+1).map(n =>
+          <option key={n} value={n} disabled={used.has(n)}>{n}{used.has(n) ? ' — مستخدم' : ''}</option>
+        )}
+      </select>
+      {value && prefix && <span dir="ltr" className="font-mono text-xs text-[#5B6475]">{prefix}2026{value}00001</span>}
+    </label>
+  );
+}
+
 export default function CompaniesClient({ initialEntities }) {
   const [entities, setEntities] = useState(initialEntities);
-  const [form, setForm] = useState({ name: '', code: '' });
+  const [form, setForm] = useState({ name: '', code: '', companyNumber: '' });
   const [msg, setMsg] = useState(null);
   const [busy, setBusy] = useState(false);
+  async function toggleCards(x, visible) {
+    setBusy(true);
+    try {
+      const r=await setCardsVisibleAction(x.id,visible);
+      if(!r.ok)return setMsg({error:r.error});
+      setEntities(r.entities);
+      setMsg({ok:visible?`تم تفعيل ظهور أرقام البطاقات لجهة ${x.name}.`:`تم إخفاء أرقام البطاقات عن جهة ${x.name}.`});
+    } catch { setMsg({error:'تعذر حفظ إعداد ظهور البطاقات.'}); }
+    finally { setBusy(false); }
+  }
   const [editing, setEditing] = useState(null);
 
   const [entityId, setEntityId] = useState('');
@@ -27,19 +53,19 @@ export default function CompaniesClient({ initialEntities }) {
     setBusy(false);
     if (!r.ok) return setMsg({ error: r.error });
     setEntities(r.entities);
-    setForm({ name: '', code: '' });
+    setForm({ name: '', code: '', companyNumber: '' });
     setMsg({ ok: `أُضيفت الجهة «${r.created.name}». أنشئ لها حسابًا من صفحة المستخدمين.` });
   }
 
   async function saveName(e) {
     e.preventDefault();
     setBusy(true);
-    const r = await renameEntityAction(editing.id, editing.name);
+    const r = await renameEntityAction(editing.id, editing.name, editing.companyNumber);
     setBusy(false);
     if (!r.ok) return setMsg({ error: r.error });
     setEntities(r.entities);
     setEditing(null);
-    setMsg({ ok: `تم تعديل الاسم إلى «${r.renamed.name}».` });
+    setMsg({ ok: `تم حفظ بيانات «${r.renamed.name}».` });
   }
 
   async function remove(x) {
@@ -91,9 +117,11 @@ export default function CompaniesClient({ initialEntities }) {
               <tr className="text-right text-[#5B6475] border-b border-[#E3E8EF]">
                 <th className="py-2 px-2 font-semibold">الجهة</th>
                 <th className="py-2 px-2 font-semibold">الرمز</th>
+                <th className="py-2 px-2 font-semibold">رقم الشركة</th>
                 <th className="py-2 px-2 font-semibold">المستفيدون</th>
                 <th className="py-2 px-2 font-semibold">بصورة</th>
                 <th className="py-2 px-2 font-semibold">الدفعات</th>
+                <th className="py-2 px-2 font-semibold">رقم البطاقة لدى الجهة</th>
                 <th className="py-2 px-2" />
               </tr>
             </thead>
@@ -110,12 +138,19 @@ export default function CompaniesClient({ initialEntities }) {
                     ) : x.name}
                   </td>
                   <td className="py-2 px-2 font-mono" dir="ltr">{x.code}</td>
+                  <td className="py-2 px-2">
+                    {editing?.id === x.id && !x.numberLocked ?
+                      <CompanyNumber entities={entities} current={x} value={editing.companyNumber} prefix={x.prefix}
+                        onChange={companyNumber=>setEditing({...editing,companyNumber})} /> :
+                      <>{x.companyNumber ?? 'غير محدد'}{x.numberLocked && <small className="block text-[#5B6475]">مقفل بعد الإصدار</small>}</>}
+                  </td>
                   <td className="py-2 px-2">{x.count}</td>
                   <td className="py-2 px-2">{x.photos}</td>
                   <td className="py-2 px-2">{x.batches}</td>
+                  <td className="py-2 px-2"><label className="inline-flex items-center gap-2"><input type="checkbox" checked={!!x.cardsVisible} disabled={busy} onChange={(e)=>toggleCards(x,e.target.checked)} />إظهار للجهة</label></td>
                   <td className="py-2 px-2">
                     <div className="flex justify-end gap-1.5">
-                      <button type="button" onClick={() => setEditing({ id: x.id, name: x.name })} className={btn.edit}>
+                      <button type="button" disabled={busy} onClick={() => setEditing({ ...x })} className={btn.edit}>
                         <Icon name="pencil" size={14} />تعديل
                       </button>
                       {!x.count && (
@@ -138,9 +173,11 @@ export default function CompaniesClient({ initialEntities }) {
             <input className={`${input} font-mono`} dir="ltr" value={form.code}
               onChange={(e) => setForm({ ...form, code: e.target.value.replace(/[^A-Za-z0-9]/g, '') })} placeholder="Electric" />
           </label>
+          <CompanyNumber entities={entities} value={form.companyNumber} prefix={form.code.slice(0,3).toUpperCase()}
+            onChange={companyNumber=>setForm({...form,companyNumber})} />
           <button type="submit" disabled={busy} className={`${btn.primary} h-11`}><Icon name="plus" size={16} />إضافة جهة</button>
         </form>
-        <p className="m-0 text-xs text-[#5B6475]">الرمز اسم مجلد صور الجهة ولا يتغير بعد الإضافة.</p>
+        <p className="m-0 text-xs text-[#5B6475]">الرمز اسم مجلد صور الجهة. يظهر رقم الشركة بعد السنة في البطاقة ويُقفل بعد أول إصدار. تسلسل العائلة تلقائي.</p>
         {msg?.error && <p role="alert" className="m-0 text-sm text-[#B42318]">{msg.error}</p>}
         {msg?.ok && <p className="m-0 text-sm text-[#126B33]">{msg.ok}</p>}
       </section>

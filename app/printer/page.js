@@ -3,19 +3,23 @@ import { currentUser } from '../../lib/auth.js';
 import { importTargets } from '../../lib/photo-import.js';
 import AppHeader from '../components/AppHeader';
 import PhotoImport from './PhotoImport';
+import PrintWorkspace from './PrintWorkspace';
+import {listBatches} from '../../lib/beneficiaries.js';
 
-export const metadata = { title: 'رفع الصور' };
+export const metadata = { title: 'المطبعة ودفعات الطباعة' };
 
-export default async function PrinterPage() {
+export default async function PrinterPage({searchParams}) {
   const user = await currentUser();
   if (!user) redirect('/login?next=/printer');
   if (user.role !== 'printer' && user.role !== 'tpa') redirect('/review');
+  const params=await searchParams;
   return (
     <main className="min-h-screen bg-[#F4F6F9]">
       <div className="max-w-[1100px] mx-auto px-4 md:px-6 pt-4 pb-10 flex flex-col gap-3">
-        <AppHeader user={user} active="/printer" title="رفع صور المستفيدين"
-          subtitle="ملف مضغوط (ZIP) فيه الصور؛ رقم كل صورة في اسمها يُربط بالتسلسل في المنظومة" />
-        <PhotoImport targets={await importTargets()} />
+        <AppHeader user={user} active="/printer" title="المطبعة ودفعات الطباعة"
+          subtitle="عرض الدفعات المرسلة وتصدير بياناتها وصورها لبرنامج الطباعة" />
+        <PrintWorkspace batches={await listBatches(200,user)} initialBatch={params.batch||null}/>
+        {user.role==='tpa'&&<PhotoImport targets={await importTargets()} />}
       </div>
     </main>
   );

@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { searchFamiliesAction, familyMembersAction, moveToFamilyAction } from './actions';
 import { Icon, btn } from './ui';
 
-const showDob = (d) => (/^\d{4}-\d{2}-\d{2}$/.test(d || '') ? d.split('-').reverse().join('/') : d || '');
+const showDob = (d) => (/^\d{4}/.exec(d||'')?.[0]||'');
 
 export default function MoveFamily({ m, reason, onMoved, onError }) {
   const [open, setOpen] = useState(false);
@@ -12,14 +12,20 @@ export default function MoveFamily({ m, reason, onMoved, onError }) {
   const [list, setList] = useState([]);
   const [pick, setPick] = useState(null);
   const [busy, setBusy] = useState(false);
+  const [searching,setSearching]=useState(false);
 
   useEffect(() => {
-    if (!open || q.trim().length < 2) return setList([]);
+    let cancelled=false;
+    if (!open || q.trim().length < 2) {setList([]);setSearching(false);return;}
+    setList([]);setSearching(true);
     const t = setTimeout(async () => {
-      const r = await searchFamiliesAction(m.id, q);
-      setList(r.ok ? r.list : []);
+      try{
+        const r = await searchFamiliesAction(m.id, q);
+        if(!cancelled){setList(r.ok ? r.list : []);setErr(r.ok?'':r.error||'تعذر البحث.');}
+      }catch{if(!cancelled)setErr('تعذر البحث؛ حاول مجددًا.');}
+      finally{if(!cancelled)setSearching(false);}
     }, 250);
-    return () => clearTimeout(t);
+    return () => {cancelled=true;clearTimeout(t);};
   }, [q, open, m.id]);
 
   const [err, setErr] = useState('');
@@ -68,13 +74,15 @@ export default function MoveFamily({ m, reason, onMoved, onError }) {
         <>
           <input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="اكتب جزءًا من اسم الموظف"
             className="h-10 px-3 border border-[#D5DCE6] rounded-[10px] bg-white" />
-          {q.trim().length >= 2 && !list.length && <span className="text-[13px] text-[#5B6475]">لا يوجد موظف بهذا الاسم في الجهة.</span>}
+          {searching&&<span role="status" className="text-[13px] text-[#5B6475]">جارٍ البحث…</span>}
+          {q.trim().length >= 2 && !searching && !err && !list.length && <span className="text-[13px] text-[#5B6475]">لا يوجد موظف بهذا الاسم في الجهة.</span>}
           <ul className="m-0 p-0 list-none flex flex-col gap-1">
             {list.map((h) => (
               <li key={h.key}>
-                <button type="button" onClick={() => choose(h)}
+                <button type="button" disabled={h.currentFamily} onClick={() => choose(h)}
                   className="w-full text-right px-3 py-2 rounded-lg bg-white border border-[#EEF1F5] hover:border-[#1D4ED8]">
                   <b>{h.name}</b>
+                  {h.currentFamily && <span className="block text-xs text-[#126B33]">مرتبط بهذه العائلة بالفعل</span>}
                   <span className="text-[12px] text-[#5B6475]"> · {h.count} فرد{h.serial ? ` · رقم ${h.serial}` : ''}{h.jobNo ? ` · وظيفي ${h.jobNo}` : ''}{h.dob ? ` · ${showDob(h.dob)}` : ''}</span>
                 </button>
               </li>

@@ -9,11 +9,14 @@ import {
   records, membersLabel, cardsLabel,
 } from './ui';
 import {
-  previewApprovalAction, approveAction, returnAction, deleteAction, restoreAction, previewForwardAction, forwardAction,
+  previewApprovalAction, approveAction, returnAction, deleteAction, restoreAction,
   previewFixRelationsAction, fixRelationsAction,
 } from './actions';
 import EditDrawer from './EditDrawer';
 import AddDrawer from './AddDrawer';
+import ExportDialog from './ExportDialog';
+import CardNumberingDialog from './CardNumberingDialog';
+import {HandoffDialog} from '../printer/PrintWorkspace';
 
 const TABS = {
   entity: ['all', 'pending', 'needs_edit', 'correct', 'modified', 'forwarded'],
@@ -32,6 +35,8 @@ export default function ReviewBoard({ mode, user, entities: ENTITIES = [] }) {
   const [relation, setRelation] = useState('');
   const [completeness, setCompleteness] = useState('');
   const [intake, setIntake] = useState('');
+  const [sequenceTrial,setSequenceTrial]=useState('');
+  const trialSelectionHandled=useRef(false);
   const [benStatus, setBenStatus] = useState('');
   const [grouped, setGrouped] = useState(!isTpa);
   const [view, setView] = useState('table');
@@ -59,6 +64,8 @@ export default function ReviewBoard({ mode, user, entities: ENTITIES = [] }) {
     const u = new URLSearchParams(window.location.search);
     const fromUrl = Number(u.get('entity'));
     if (u.get('completeness')) setCompleteness(u.get('completeness'));
+    if(u.get('trial')==='jalyana40'){trialSelectionHandled.current=true;setSequenceTrial('jalyana40');setGrouped(true);}
+    else if(u.get('scope')==='all')trialSelectionHandled.current=true;
     if (fixedEntity) return;
     if (ENTITIES.some((e) => e.id === fromUrl)) return setEntity(fromUrl);
     try {
@@ -73,8 +80,8 @@ export default function ReviewBoard({ mode, user, entities: ENTITIES = [] }) {
   }, [qInput]);
 
   const filter = useMemo(
-    () => ({ entityId: entity || null, tab, q, relation, completeness, intake, benStatus, grouped, sort: sort.key, dir: sort.dir }),
-    [entity, tab, q, relation, completeness, intake, benStatus, grouped, sort]
+    () => ({ entityId: entity || null, tab, q, relation, completeness, intake, benStatus, grouped, sequenceTrial, sort: sort.key, dir: sort.dir }),
+    [entity, tab, q, relation, completeness, intake, benStatus, grouped, sequenceTrial, sort]
   );
 
   // أي تغيير في الفلاتر يعيد للصفحة الأولى ويلغي التحديد.
@@ -92,12 +99,28 @@ export default function ReviewBoard({ mode, user, entities: ENTITIES = [] }) {
     if (relation) p.set('relation', relation);
     if (completeness) p.set('completeness', completeness);
     if (intake) p.set('intake', intake);
+    if(sequenceTrial)p.set('trial',sequenceTrial);
     if (benStatus) p.set('benStatus', benStatus);
     p.set('grouped', grouped ? '1' : '0');
     p.set('sort', sort.key);
     p.set('dir', sort.dir);
     return p;
   }, [filter, tab, q, relation, completeness, intake, benStatus, grouped, sort]);
+
+  useEffect(()=>{if(Number(entity)!==2&&sequenceTrial)setSequenceTrial('');},[entity,sequenceTrial]);
+  useEffect(()=>{
+    if(isTpa&&Number(entity)===2&&data?.sequenceTrialAvailable&&!trialSelectionHandled.current){
+      trialSelectionHandled.current=true;
+      setSequenceTrial('jalyana40');setGrouped(true);setSort({key:'serial',dir:'asc'});
+    }
+  },[data?.sequenceTrialAvailable,entity,isTpa]);
+  useEffect(()=>{
+    if(!trialSelectionHandled.current)return;
+    const url=new URL(window.location.href);
+    if(sequenceTrial){url.searchParams.set('trial',sequenceTrial);url.searchParams.delete('scope');}
+    else {url.searchParams.delete('trial');url.searchParams.set('scope','all');}
+    window.history.replaceState(null,'',url);
+  },[sequenceTrial]);
 
   useEffect(() => {
     let alive = true;
@@ -175,20 +198,7 @@ export default function ReviewBoard({ mode, user, entities: ENTITIES = [] }) {
     say(`تم اعتماد بيانات ${m.name} كما هي`);
     reload();
   }
-  async function openForward() {
-    const r = await previewForwardAction(target);
-    if (!r.ok) return say(r.error);
-    setDialog({ kind: 'forward', target, preview: r.preview });
-  }
-  async function doForward() {
-    const r = await forwardAction(dialog.target);
-    setDialog(null);
-    if (!r.ok) return say(r.error);
-    setSel(new Set());
-    setAllMatching(false);
-    say(`تم الترحيل للمطبعة: ${r.batches.map((b) => `دفعة ${b.id} (${b.entity}: ${cardsLabel(b.count)})`).join('، ')}`);
-    reload();
-  }
+  function openForward() {setDialog({kind:'handoff',entityId:Number(entity)});}
   // تصحيح جماعي للصلة: المحدد إن وُجد، وإلا كل المطابق للفلتر.
   const fixTarget = () => (allMatching || !sel.size ? { filter: { ...filter } } : { ids: [...sel] });
   async function openFixRel() {
@@ -238,7 +248,7 @@ export default function ReviewBoard({ mode, user, entities: ENTITIES = [] }) {
   const pct = progress.total ? Math.round((progress.done * 100) / progress.total) : 0;
   const entityName = ENTITIES.find((e) => e.id === Number(entity))?.name;
 
-  const exportHref = `/api/review/export?${query}`;
+  const canViewCards = !!data?.canViewCards;
 
   return (
     <div className="flex flex-col gap-3">
@@ -274,8 +284,8 @@ export default function ReviewBoard({ mode, user, entities: ENTITIES = [] }) {
               <Tabs tabs={tabs} tab={tab} setTab={setTab} nowrap />
             </div>
             {headerSlot && createPortal(
-              <button type="button" className={`${btn.primary} shrink-0 whitespace-nowrap`} disabled={!allMatching && !sel.size} onClick={openForward}>
-                <Icon name="send" />ترحيل المحدد للمطبعة {selCount === null ? '(كل المطابق)' : `(${selCount})`}
+              <button type="button" className={`${btn.primary} shrink-0 whitespace-nowrap`} disabled={!entity||!!sequenceTrial} onClick={openForward}>
+                <Icon name="send" />ترحيل الجاهزين للمطبعة
               </button>,
               headerSlot
             )}
@@ -343,6 +353,7 @@ export default function ReviewBoard({ mode, user, entities: ENTITIES = [] }) {
               </select>
             </Field>
           )}
+          {isTpa&&Number(entity)===2&&data?.sequenceTrialAvailable&&<Field label="عينة التدقيق المحلية"><select value={sequenceTrial} onChange={(e)=>{trialSelectionHandled.current=true;setSequenceTrial(e.target.value);setGrouped(true);setSort({key:'serial',dir:'asc'});setTab('all');setIntake('');setRelation('');setCompleteness('');setQInput('');setQ('');setBenStatus('');}} className="h-10 px-3 border border-[#D5DCE6] rounded-[10px] bg-white"><option value="">كل مستفيدي جليانة — التسلسل الأصلي</option><option value="jalyana40">تجربة الترتيب الأبجدي — 40 موظفًا</option></select></Field>}
           <label className="flex items-center gap-2 h-10 px-3 border border-[#D5DCE6] rounded-[10px] bg-white cursor-pointer text-[13px] font-medium whitespace-nowrap">
             <input type="checkbox" checked={grouped} onChange={() => setGrouped(!grouped)} className="w-[18px] h-[18px] m-0 accent-[#1D4ED8]" />
             تجميع حسب العائلة
@@ -357,7 +368,8 @@ export default function ReviewBoard({ mode, user, entities: ENTITIES = [] }) {
               ))}
             </div>
           )}
-          <a href={exportHref} className={btn.ghost}><Icon name="download" />تصدير</a>
+          <button type="button" disabled={loading||!data||(!!sequenceTrial&&!data.sequenceTrial)} onClick={() => setDialog({ kind: 'export' })} className={btn.ghost}><Icon name="download" />{sequenceTrial?'تصدير العينة':'تصدير'}</button>
+          {isTpa && [2,3].includes(Number(entity)) && !sequenceTrial && <button type="button" onClick={() => setDialog({ kind: 'cards' })} className={btn.ghost}>ترقيم البطاقات</button>}
           {completeness === 'gender' && !!data?.total && (
             <button type="button" className={btn.warn} onClick={openFixRel}><Icon name="check" size={14} />تصحيح الصلة {selCount === null || !sel.size ? '(كل المطابق)' : `(${selCount})`}</button>
           )}
@@ -387,6 +399,7 @@ export default function ReviewBoard({ mode, user, entities: ENTITIES = [] }) {
           </div>
         )}
 
+        {data?.sequenceTrial&&<p role="status" className="m-0 px-5 py-3 text-sm bg-[#EFF6FF] text-[#1E40AF]">تجربة محلية: {data.sequenceTrial.employees} موظفًا مع عائلاتهم، {data.sequenceTrial.people} مستفيدًا. الموظفون أبجديًا؛ داخل العائلة: الموظف، الزوجة أو الزوج، الأب، الأم، ثم الأبناء والبنات حسب الميلاد. تساوي السنة مسموح ويحفظ الترتيب السابق عند التعادل. التسلسل السابق محفوظ للمطابقة، والجديد مرجع الصور في التصدير. الصور المتاحة: {data.sequenceTrial.photos}. المصدر ملف السيرفر المرسل؛ تعديلات الإنتاج اللاحقة غير متزامنة هنا.</p>}
         {error && <p role="alert" className="m-0 px-5 py-4 text-[#B42318] font-semibold">{error}</p>}
 
         {data && !rows.length && !loading && (
@@ -396,7 +409,7 @@ export default function ReviewBoard({ mode, user, entities: ENTITIES = [] }) {
         {!!rows.length && shownView === 'table' && (
           <Table
             sort={sort} onSort={(key) => setSort((s) => ({ key, dir: s.key === key && s.dir === 'asc' ? 'desc' : 'asc' }))}
-            isTpa={isTpa} grouped={!!data.families} data={data} sel={sel} canSelect={canSelect}
+            canViewCards={canViewCards} showPreviousSeq={!!data.sequenceTrial||!!data.hasPreviousSequence} isTpa={isTpa} grouped={!!data.families} data={data} sel={sel} canSelect={canSelect}
             allVisSel={allVisSel} noneSelectable={!selectable.length}
             onToggleAll={() => toggleMany(rows)} onToggle={(m) => toggle([m.id], !sel.has(m.id))}
             onToggleFamily={(f) => toggleMany(f.members)}
@@ -420,8 +433,10 @@ export default function ReviewBoard({ mode, user, entities: ENTITIES = [] }) {
                     <span className={`font-bold leading-snug ${m.prev.name !== undefined ? 'text-[#1D4ED8]' : ''}`}>{m.name}</span>
                     {m.seq != null && <span dir="ltr" className="font-mono text-xs text-[#5B6475] shrink-0">#{m.seq}</span>}
                   </div>
+                  <>{canViewCards && <span className="text-xs text-[#344054]">رقم البطاقة: <b dir="ltr" className="font-mono">{m.card || '—'}</b></span>}</>
                   <span className="text-[13px] text-[#5B6475]">{relLabel(m.relation)} · <span dir="ltr">{dobText(m.dob) || 'بلا مواليد'}</span></span>
                   <span className="text-xs text-[#5B6475]">{isTpa ? `${m.entity} · ` : ''}الرقم الوظيفي <span dir="ltr">{m.jobNo || '—'}</span></span>
+                  {data?.sequenceTrial&&<span className="text-xs text-[#5B6475]">التسلسل السابق: {m.previousSeq??'—'}؛ الجديد: {m.seq}</span>}
                   <div><StatusBadge status={m.status} small /></div>
                   {m.status === 'needs_edit' && m.note && <span className="text-xs font-semibold text-[#B54708]">ملاحظة TPA: {m.note}</span>}
                   <RowActions m={m} isTpa={isTpa} onApprove={approveOne} onEdit={setEditing} onReturn={(x) => setDialog({ kind: 'return', member: x, note: '' })} onDelete={(x) => setDialog({ kind: 'delete', member: x, note: '' })} onRestore={restoreOne} />
@@ -436,8 +451,10 @@ export default function ReviewBoard({ mode, user, entities: ENTITIES = [] }) {
                 <div className="flex justify-center"><Photo m={m} size="lg" /></div>
                 <div className="flex flex-col items-center gap-0.5 text-center">
                   <span className={`font-bold ${m.prev.name !== undefined ? 'text-[#1D4ED8]' : ''}`}>{m.name}</span>
+                  <>{canViewCards && <span className="text-xs text-[#344054]">رقم البطاقة: <b dir="ltr" className="font-mono">{m.card || '—'}</b></span>}</>
                   <span className="text-[13px] text-[#5B6475]">{relLabel(m.relation)} · <span dir="ltr">{dobText(m.dob) || '—'}</span></span>
                   <span className="text-xs text-[#5B6475]">الرقم الوظيفي {m.jobNo || '—'}</span>
+                  {data?.sequenceTrial&&<span className="text-xs text-[#5B6475]">التسلسل السابق: {m.previousSeq??'—'}؛ الجديد: {m.seq}</span>}
                 </div>
                 {m.status === 'needs_edit' && m.note && <span className="text-xs font-semibold text-[#B54708] text-center">ملاحظة TPA: {m.note}</span>}
                 {isTpa && <span className="text-xs text-center text-[#5B6475]">{m.entity}{m.seq != null ? ` · التسلسل ${m.seq}` : ''}</span>}
@@ -462,6 +479,8 @@ export default function ReviewBoard({ mode, user, entities: ENTITIES = [] }) {
         </div>
       </section>
 
+      {dialog?.kind === 'export' && <ExportDialog query={query} canViewCards={canViewCards} scopeLabel={data?.sequenceTrial?'عينة 40 موظفًا — التسلسل الجديد':data?.sequenceTrialAvailable?'القائمة العامة — التسلسل الأصلي، وليس ترتيب العينة':null} onClose={() => setDialog(null)} />}
+      {dialog?.kind === 'cards' && <CardNumberingDialog entityId={Number(entity)} onClose={() => setDialog(null)} onIssued={reload} />}
       {dialog?.kind === 'approve' && (
         <Dialog title="اعتماد السجلات المحددة" onClose={() => setDialog(null)}>
           <Count bg="#E7F6EC" fg="#126B33" label="ستُعتمد وتصبح «صحيح»" n={dialog.counts.approve} />
@@ -483,20 +502,7 @@ export default function ReviewBoard({ mode, user, entities: ENTITIES = [] }) {
         </Dialog>
       )}
 
-      {dialog?.kind === 'forward' && (
-        <Dialog title="إنشاء دفعات طباعة" onClose={() => setDialog(null)} wide>
-          <p className="m-0 text-[#5B6475]">كل جهة عمل في دفعة مستقلة لأن لكل جهة تصميم بطاقة خاص.</p>
-          {dialog.preview.groups.map((g) => (
-            <Count key={g.entity} bg="#F1ECFE" fg="#4C1D95" label={g.entity} n={cardsLabel(g.count)} />
-          ))}
-          {!!dialog.preview.notReady && <Count bg="#FFF1E5" fg="#B54708" label="غير جاهزة ولن تُرحَّل" n={dialog.preview.notReady} />}
-          <p className="m-0 text-[13px] text-[#344054]">بعد الترحيل تُقفل السجلات عن التعديل.</p>
-          <div className="flex flex-wrap gap-2">
-            <button type="button" className={btn.primary} disabled={!dialog.preview.ready} onClick={doForward}><Icon name="send" />تأكيد الترحيل</button>
-            <button type="button" className={btn.ghost} onClick={() => setDialog(null)}>إلغاء</button>
-          </div>
-        </Dialog>
-      )}
+      {dialog?.kind==='handoff'&&<HandoffDialog entityId={dialog.entityId} onClose={()=>setDialog(null)} onComplete={batch=>{setSel(new Set());setAllMatching(false);say(`تم ترحيل ${batch.count} مستفيدًا للمطبعة في الدفعة ${batch.id}`);reload();}}/>}
 
       {dialog?.kind === 'return' && (
         <Dialog title="إعادة السجل لجهة العمل" onClose={() => setDialog(null)}>
@@ -614,7 +620,7 @@ function Batches({ batches }) {
     <section aria-labelledby="batches-title" className="bg-white border border-[#E3E8EF] rounded-2xl px-5 py-[18px] flex flex-col gap-3.5">
       <h2 id="batches-title" className="m-0 text-base font-bold">دفعات الطباعة</h2>
       {!batches.length ? (
-        <p className="m-0 text-[#5B6475] text-sm">لا توجد دفعات بعد. حدّد السجلات الجاهزة ثم «ترحيل المحدد للمطبعة».</p>
+        <p className="m-0 text-[#5B6475] text-sm">لا توجد دفعات بعد. اضغط «ترحيل الجاهزين للمطبعة» لمعاينة جاهزي الجهة المختارة.</p>
       ) : (
         <div className="grid gap-3" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(min(260px, 100%), 1fr))' }}>
           {batches.map((b) => {
@@ -626,6 +632,8 @@ function Batches({ batches }) {
                   <span className="inline-flex items-center h-[26px] px-2.5 rounded-full text-xs font-bold" style={{ background: state[1], color: state[2] }}>{state[0]}</span>
                 </div>
                 <span className="text-[13px] text-[#5B6475]"><span dir="ltr">{b.created_at.slice(0, 10)}</span> · {cardsLabel(b.total)} · مطبوع {b.printed} من {b.total}</span>
+                {b.printer_label&&<span className="text-sm">المطبعة: {b.printer_label}</span>}
+                <a href={`/printer?batch=${b.id}`} className={btn.ghost}>عرض البيانات وتصدير الدفعة</a>
               </div>
             );
           })}
@@ -642,16 +650,18 @@ const COLS = {
   tpaFlat: '44px 72px 76px 72px 76px minmax(110px,1fr) minmax(130px,1.2fr) 68px 96px minmax(120px,1fr) 160px',
 };
 
-const SORTABLE = { 'التسلسل': 'serial', 'الرقم الوظيفي': 'job', 'اسم الموظف': 'employee', 'اسم المستفيد': 'name' };
+const SORTABLE = { 'التسلسل': 'serial', 'الرقم الوظيفي': 'job', 'اسم الموظف': 'employee', 'اسم المستفيد': 'name', 'رقم البطاقة':'card' };
 
-function Table({ sort, onSort, isTpa, grouped, data, sel, canSelect, allVisSel, noneSelectable, onToggleAll, onToggle, onToggleFamily, onApproveFamily, onApprove, onEdit, onReturn, onDelete, onRestore }) {
-  const cols = COLS[(isTpa ? 'tpa' : 'entity') + (grouped ? 'Grouped' : 'Flat')];
-  const minW = grouped ? 820 : 1120;
+function Table({ canViewCards, showPreviousSeq, sort, onSort, isTpa, grouped, data, sel, canSelect, allVisSel, noneSelectable, onToggleAll, onToggle, onToggleFamily, onApproveFamily, onApprove, onEdit, onReturn, onDelete, onRestore }) {
+  const cols = COLS[(isTpa ? 'tpa' : 'entity') + (grouped ? 'Grouped' : 'Flat')] + (canViewCards ? ' 150px' : '')+(showPreviousSeq?' 120px':'');
+  const minW = (grouped ? 820 : 1120) + (canViewCards ? 150 : 0)+(showPreviousSeq?120:0);
   const head = grouped
     ? ['الصورة', 'اسم المستفيد', 'صلة القرابة', 'المواليد', 'الحالة', 'إجراءات']
     : [...['الصورة'], ...(isTpa ? ['الجهة'] : []), 'التسلسل', 'الرقم الوظيفي', 'اسم الموظف', 'اسم المستفيد', 'صلة القرابة', 'المواليد', 'الحالة', 'إجراءات'];
+  if (canViewCards) head.push('رقم البطاقة');
+  if(showPreviousSeq)head.push('التسلسل السابق');
   const row = (m) => (
-    <Row key={m.id} m={m} cols={cols} flat={!grouped} isTpa={isTpa} selected={sel.has(m.id)} selectable={canSelect(m)}
+    <Row key={m.id} m={m} cols={cols} canViewCards={canViewCards} showPreviousSeq={showPreviousSeq} flat={!grouped} isTpa={isTpa} selected={sel.has(m.id)} selectable={canSelect(m)}
       onToggle={() => onToggle(m)} onApprove={onApprove} onEdit={onEdit} onReturn={onReturn} onDelete={onDelete} onRestore={onRestore} />
   );
   return (
@@ -719,11 +729,11 @@ function Table({ sort, onSort, isTpa, grouped, data, sel, canSelect, allVisSel, 
 
 // التسلسل العام، والدفعة مع التسلسل فيها (مفتاح ربط الصور بأصحابها).
 function BatchSerial({ m }) {
-  if (!m.listBatch) return <span className="text-[#98A2B3]">—</span>;
+  if (!m.listBatch && m.seq == null) return <span className="text-[#98A2B3]">—</span>;
   return (
     <span className="inline-flex flex-col leading-tight">
       {m.seq != null && <span dir="ltr" className="font-mono text-[14px] font-bold text-[#101828] text-right">{m.seq}</span>}
-      <span className="text-[11px] text-[#5B6475]">د{m.listBatch}{m.serial != null && ` · ${m.serial}`}</span>
+      {m.listBatch && <span className="text-[11px] text-[#5B6475]">د{m.listBatch}{m.serial != null && ` · ${m.serial}`}</span>}
     </span>
   );
 }
@@ -741,7 +751,7 @@ function useNarrow() {
   return narrow;
 }
 
-function Row({ m, cols, flat, isTpa, selected, selectable, onToggle, onApprove, onEdit, onReturn, onDelete, onRestore }) {
+function Row({ m, cols, canViewCards, showPreviousSeq, flat, isTpa, selected, selectable, onToggle, onApprove, onEdit, onReturn, onDelete, onRestore }) {
   const changed = (k) => m.prev[k] !== undefined;
   return (
     <div className={`grid items-center min-h-[60px] border-b border-[#EEF1F5] ${selected ? 'bg-[#F5F8FF]' : 'bg-white'}`} style={{ gridTemplateColumns: cols }}>
@@ -781,6 +791,7 @@ function Row({ m, cols, flat, isTpa, selected, selectable, onToggle, onApprove, 
         {changed('dob') && <Prev value={dobText(m.prev.dob)} ltr />}
         {m.phone && <span dir="ltr" title="رقم الهاتف" className={`text-xs tabular-nums ${changed('phone') ? 'text-[#1D4ED8]' : 'text-[#5B6475]'}`}>☎ {m.phone}</span>}
         {changed('phone') && <Prev value={m.prev.phone || '—'} ltr />}
+        {m.printedAt && <span dir="ltr" title="تاريخ الطباعة" className="text-xs tabular-nums text-[#0F766E]">🖨 {m.printedAt}</span>}
       </div>
       <div className="px-2 py-1.5 flex flex-col items-start gap-1">
         <StatusBadge status={m.status} />
@@ -793,6 +804,8 @@ function Row({ m, cols, flat, isTpa, selected, selectable, onToggle, onApprove, 
         )}
       </div>
       <div className="px-2 py-1.5"><RowActions m={m} isTpa={isTpa} onApprove={onApprove} onEdit={onEdit} onReturn={onReturn} onDelete={onDelete} onRestore={onRestore} /></div>
+      {canViewCards && <div dir="ltr" className="px-2 py-1.5 font-mono text-sm text-right">{m.card || '—'}</div>}
+      {showPreviousSeq&&<div dir="ltr" className="px-2 py-1.5 font-mono text-sm text-right">{m.previousSeq??'—'}</div>}
     </div>
   );
 }

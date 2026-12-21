@@ -7,9 +7,18 @@ import { btn, Dialog, Icon } from '../review/ui';
 const ROLE_AR = { tpa: 'شركة TPA', entity: 'جهة عمل', printer: 'المطبعة' };
 const input = 'h-11 px-3 border border-[#D5DCE6] rounded-[10px] bg-white font-normal';
 
+function PrinterEntities({entities,selected=[],onChange}){
+  return <fieldset className="border border-[#D5DCE6] rounded-xl p-3 flex flex-col gap-3">
+    <legend className="px-2 text-sm font-bold">الجهات المسموح للمطبعة بها</legend>
+    <div className="flex flex-wrap gap-x-5 gap-y-3">{entities.map(entity=><label key={entity.id} className="inline-flex gap-2 items-center text-sm"><input type="checkbox" checked={selected.includes(entity.id)} onChange={e=>onChange(e.target.checked?[...selected,entity.id]:selected.filter(id=>id!==entity.id))}/>{entity.name}</label>)}</div>
+    <div className="flex gap-2"><button type="button" className={btn.ghost} onClick={()=>onChange(entities.map(e=>e.id))}>تحديد الجهات الحالية كلها</button><button type="button" className={btn.ghost} onClick={()=>onChange([])}>إلغاء التحديد</button></div>
+    <p className="m-0 text-xs text-[#5B6475]">يرى الحساب الدفعات المرحّلة وصورها وتصديرها لهذه الجهات فقط. دون تحديد لا يرى أي جهة، والجهات الجديدة تحتاج منحًا صريحًا.</p>
+  </fieldset>;
+}
+
 export default function UsersClient({ initialUsers, meId, entities: ENTITIES = [] }) {
   const [users, setUsers] = useState(initialUsers);
-  const [form, setForm] = useState({ username: '', displayName: '', role: 'entity', entityId: 2, password: '' });
+  const [form, setForm] = useState({ username: '', displayName: '', role: 'entity', entityId: 2, password: '',printerEntityIds:[] });
   const [dialog, setDialog] = useState(null); // { kind: edit | password | delete, user, ...الحقول }
   const [error, setError] = useState('');
   const [shown, setShown] = useState(null); // {username, password, title}
@@ -32,7 +41,7 @@ export default function UsersClient({ initialUsers, meId, entities: ENTITIES = [
     const r = await createUserAction(form);
     setBusy(false);
     apply(r, 'تم إنشاء المستخدم');
-    if (r.ok) setForm({ ...form, username: '', displayName: '', password: '' });
+    if (r.ok) setForm({ ...form, username: '', displayName: '', password: '',printerEntityIds:[] });
   }
 
   return (
@@ -70,6 +79,7 @@ export default function UsersClient({ initialUsers, meId, entities: ENTITIES = [
           </label>
           <button type="submit" disabled={busy} className={btn.primary}><Icon name="check" strokeWidth={2.4} />إضافة</button>
         </div>
+        {form.role==='printer'&&<PrinterEntities entities={ENTITIES} selected={form.printerEntityIds} onChange={ids=>setForm({...form,printerEntityIds:ids})}/>}
         <p className="m-0 text-[13px] text-[#5B6475]">اكتب كلمة مرور (4 أحرف على الأقل) أو اتركها فارغة لتوليد 6 أرقام. يستطيع المستخدم تغييرها بنفسه.</p>
         {error && <p role="alert" className="m-0 text-[#B42318] font-semibold">{error}</p>}
       </form>
@@ -90,7 +100,7 @@ export default function UsersClient({ initialUsers, meId, entities: ENTITIES = [
                   <td className="px-4 py-3 font-mono" dir="ltr" style={{ textAlign: 'right' }}>{u.username}</td>
                   <td className="px-4 py-3 font-semibold">{u.display_name}{u.id === meId && <span className="text-xs text-[#5B6475] font-normal"> (أنت)</span>}</td>
                   <td className="px-4 py-3">{ROLE_AR[u.role]}</td>
-                  <td className="px-4 py-3">{u.entity || '—'}</td>
+                  <td className="px-4 py-3 max-w-[280px]">{u.role==='printer'?(u.printerEntityIds?.map(id=>ENTITIES.find(e=>e.id===id)?.name).filter(Boolean).join('، ')||'بلا صلاحيات جهات'):u.entity||'—'}</td>
                   <td className="px-4 py-3">
                     <span className={`inline-flex h-7 items-center px-2.5 rounded-full text-xs font-bold ${u.active ? 'bg-[#E7F6EC] text-[#126B33]' : 'bg-[#F2F4F7] text-[#475467]'}`}>
                       {u.active ? 'نشط' : 'موقوف'}
@@ -99,7 +109,7 @@ export default function UsersClient({ initialUsers, meId, entities: ENTITIES = [
                   <td className="px-4 py-2">
                     <div className="flex flex-wrap gap-2">
                       <button type="button" className={btn.ghost}
-                        onClick={() => setDialog({ kind: 'edit', user: u, username: u.username, displayName: u.display_name, role: u.role, entityId: u.entity_id || 2 })}>
+                        onClick={() => setDialog({ kind: 'edit', user: u, username: u.username, displayName: u.display_name, role: u.role, entityId: u.entity_id || 2,printerEntityIds:u.printerEntityIds||[] })}>
                         <Icon name="pencil" size={16} />تعديل
                       </button>
                       <button type="button" className={btn.ghost} onClick={() => setDialog({ kind: 'password', user: u, password: '' })}>
@@ -128,8 +138,8 @@ export default function UsersClient({ initialUsers, meId, entities: ENTITIES = [
         <Dialog title={`تعديل حساب ${dialog.user.username}`} onClose={() => setDialog(null)}>
           <form className="flex flex-col gap-3" onSubmit={async (e) => {
             e.preventDefault();
-            const { username, displayName, role, entityId } = dialog;
-            apply(await updateUserAction(dialog.user.id, { username, displayName, role, entityId }));
+            const { username, displayName, role, entityId,printerEntityIds } = dialog;
+            apply(await updateUserAction(dialog.user.id, { username, displayName, role, entityId,printerEntityIds }));
           }}>
             <label className="flex flex-col gap-1.5 text-xs font-semibold text-[#344054]">
               اسم المستخدم (للدخول)
@@ -155,6 +165,7 @@ export default function UsersClient({ initialUsers, meId, entities: ENTITIES = [
                 </label>
               )}
             </div>
+            {dialog.role==='printer'&&<PrinterEntities entities={ENTITIES} selected={dialog.printerEntityIds} onChange={ids=>setDialog({...dialog,printerEntityIds:ids})}/>}
             {dialog.error && <p role="alert" className="m-0 text-[#B42318] font-semibold">{dialog.error}</p>}
             <div className="flex gap-2">
               <button type="submit" className={btn.primary}><Icon name="check" strokeWidth={2.4} />حفظ</button>

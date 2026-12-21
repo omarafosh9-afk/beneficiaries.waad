@@ -97,3 +97,100 @@ CREATE INDEX idx_op_items ON operation_items(op_id);
 
 -- v5: رقم الهاتف
 ALTER TABLE beneficiaries ADD COLUMN phone TEXT;
+
+-- v6: new issued cards and opt-in entity visibility
+ALTER TABLE beneficiaries ADD COLUMN issued_card TEXT;
+CREATE UNIQUE INDEX idx_issued_card ON beneficiaries(issued_card) WHERE issued_card IS NOT NULL;
+ALTER TABLE entities ADD COLUMN cards_visible INTEGER NOT NULL DEFAULT 0 CHECK(cards_visible IN (0,1));
+CREATE TABLE card_families (
+  entity_id INTEGER NOT NULL REFERENCES entities(id),
+  family_key TEXT NOT NULL,
+  principal_id INTEGER NOT NULL REFERENCES beneficiaries(id),
+  card_base TEXT NOT NULL UNIQUE,
+  PRIMARY KEY(entity_id, family_key)
+);
+CREATE TABLE card_numbering_state (
+  entity_id INTEGER PRIMARY KEY REFERENCES entities(id),
+  next_number INTEGER NOT NULL DEFAULT 100001,
+  revision INTEGER NOT NULL DEFAULT 0
+);
+INSERT INTO card_numbering_state(entity_id) VALUES(2);
+CREATE TABLE card_issue_guards (
+  entity_id INTEGER NOT NULL REFERENCES entities(id),
+  revision INTEGER NOT NULL,
+  valid INTEGER NOT NULL CHECK(valid=1),
+  PRIMARY KEY(entity_id, revision)
+);
+
+-- v7: preserve sequence before the real Jalyana reorder
+ALTER TABLE beneficiaries ADD COLUMN previous_seq INTEGER;
+ALTER TABLE beneficiaries ADD COLUMN previous_seq_saved INTEGER NOT NULL DEFAULT 0;
+CREATE TABLE sequence_reorders (
+  id INTEGER PRIMARY KEY,
+  entity_id INTEGER NOT NULL REFERENCES entities(id),
+  operation_id INTEGER NOT NULL REFERENCES operations(id),
+  created_at TEXT NOT NULL,
+  actor TEXT NOT NULL,
+  backup_path TEXT NOT NULL,
+  employee_count INTEGER NOT NULL,
+  people_count INTEGER NOT NULL,
+  plan_hash TEXT NOT NULL
+);
+
+CREATE TABLE print_batch_snapshots (
+  batch_id INTEGER PRIMARY KEY REFERENCES print_batches(id) ON DELETE CASCADE,
+  operation_id INTEGER NOT NULL,
+  token TEXT NOT NULL,
+  row_count INTEGER NOT NULL
+);
+CREATE TABLE print_batch_items (
+  batch_id INTEGER NOT NULL REFERENCES print_batches(id) ON DELETE CASCADE,
+  beneficiary_id INTEGER NOT NULL,
+  position INTEGER NOT NULL,
+  data TEXT NOT NULL,
+  PRIMARY KEY(batch_id, beneficiary_id)
+);
+
+CREATE TABLE printer_entity_access (
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  entity_id INTEGER NOT NULL REFERENCES entities(id) ON DELETE CASCADE,
+  PRIMARY KEY(user_id,entity_id)
+);
+CREATE INDEX idx_print_batch_photo ON print_batch_items(json_extract(data,'$.photoFile'));
+ALTER TABLE print_batches ADD COLUMN printer_user_id INTEGER REFERENCES users(id);
+ALTER TABLE print_batches ADD COLUMN printer_label TEXT;
+CREATE INDEX idx_print_batch_printer ON print_batches(printer_user_id,id);
+
+INSERT OR IGNORE INTO card_numbering_state(entity_id) VALUES(3);
+CREATE TABLE customs_legacy_card_archive (
+  beneficiary_id INTEGER PRIMARY KEY REFERENCES beneficiaries(id) ON DELETE CASCADE,
+  card1 TEXT,card2 TEXT,archived_at TEXT NOT NULL
+);
+CREATE TABLE customs_card_setup (
+  entity_id INTEGER PRIMARY KEY REFERENCES entities(id) ON DELETE CASCADE,
+  created_at TEXT NOT NULL,operation_id INTEGER NOT NULL,
+  ready_ids TEXT NOT NULL,ready_count INTEGER NOT NULL,plan_hash TEXT NOT NULL
+);
+
+UPDATE card_numbering_state SET next_number=200001
+WHERE entity_id=3 AND next_number=100001 AND revision=0
+  AND NOT EXISTS (SELECT 1 FROM card_families WHERE entity_id=3)
+  AND NOT EXISTS (SELECT 1 FROM print_batches WHERE entity_id=3)
+  AND NOT EXISTS (SELECT 1 FROM beneficiaries WHERE entity_id=3
+    AND (issued_card IS NOT NULL OR review_status IN ('forwarded','printed','delivered')));
+
+CREATE TABLE IF NOT EXISTS company_numbers (
+  entity_id INTEGER PRIMARY KEY REFERENCES entities(id) ON DELETE CASCADE,
+  number INTEGER NOT NULL UNIQUE CHECK(typeof(number)='integer' AND number BETWEEN 1 AND 25)
+);
+INSERT OR IGNORE INTO company_numbers(entity_id,number) VALUES(2,1),(3,2);
+CREATE TRIGGER IF NOT EXISTS lock_company_number BEFORE UPDATE OF number ON company_numbers
+WHEN NEW.number<>OLD.number AND (
+  EXISTS(SELECT 1 FROM card_families WHERE entity_id=OLD.entity_id) OR
+  EXISTS(SELECT 1 FROM beneficiaries WHERE entity_id=OLD.entity_id AND issued_card IS NOT NULL) OR
+  EXISTS(SELECT 1 FROM card_numbering_state WHERE entity_id=OLD.entity_id AND revision>0)
+)
+BEGIN SELECT RAISE(ABORT,'company_number_locked'); END;
+
+ALTER TABLE beneficiaries ADD COLUMN printed_at TEXT;
+CREATE INDEX idx_benef_printed_at ON beneficiaries(entity_id, printed_at) WHERE printed_at IS NOT NULL;

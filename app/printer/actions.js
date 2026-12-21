@@ -5,7 +5,7 @@ import { startImport, jobStatus, previewImport, discardUpload } from '../../lib/
 
 async function guard(fn) {
   try {
-    const user = await requireUser(['printer', 'tpa']);
+    const user = await requireUser(['tpa']);
     return { ok: true, ...(await fn(user)) };
   } catch (e) {
     return { ok: false, error: e.message || 'حدث خطأ غير متوقع.' };

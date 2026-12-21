@@ -1,0 +1,66 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+process.env.DATA_DIR=fs.mkdtempSync(path.join(os.tmpdir(),'printer-access-'));
+const {getDb}=await import('../lib/db.js');
+const db=await getDb();
+const U=await import('../lib/users.js');
+const A=await import('../lib/printer-access.js');
+const B=await import('../lib/beneficiaries.js');
+
+test('printer permissions are explicit, scoped, revocable and validated on user save',async()=>{
+  await U.createUser({username:'press1',displayName:'المطبعة الأولى',role:'printer',printerEntityIds:[1,2],password:'DemoOnly123'});
+  await U.createUser({username:'press2',displayName:'المطبعة الثانية',role:'printer',printerEntityIds:[3],password:'DemoOnly123'});
+  const p1=await db.get("SELECT * FROM users WHERE username='press1'"),p2=await db.get("SELECT * FROM users WHERE username='press2'");
+  assert.deepEqual(await A.printerEntityIds(p1),[1,2]);
+  await A.assertPrinterEntity(p1,2);
+  await assert.rejects(A.assertPrinterEntity(p1,3),/صلاحية/);
+  await A.assertPrinterEntity(p2,3);
+  const at=new Date().toISOString();
+  for(const id of [1,2,3])await db.run('INSERT INTO print_batches(id,entity_id,created_at,created_by) VALUES(?,?,?,?)',[id,id,at,'test']);
+  assert.deepEqual((await B.listBatches(200,p1)).map(r=>r.id),[2,1]);
+  await assert.rejects(A.assertPrinterBatch(p1,3),/صلاحية/);
+  await A.assertPrinterBatch(p2,3);
+  await U.updateUser(p1.id,{username:'press1',displayName:'الأولى',role:'printer',printerEntityIds:[1]},999);
+  await assert.rejects(A.assertPrinterEntity(p1,2),/صلاحية/);
+  await db.run("INSERT INTO entities(id,code,name_ar,card_prefix) VALUES(4,'NewCo','جهة جديدة','NEW')");
+  await assert.rejects(A.assertPrinterEntity(p1,4),/صلاحية/);
+  await assert.rejects(U.createUser({username:'badpress',displayName:'خطأ',role:'printer',printerEntityIds:[999]}),/الجهات/);
+  assert.equal(await db.get("SELECT id FROM users WHERE username='badpress'"),null);
+});
+test('printer photos must belong to an authorized forwarded batch, not merely its entity',async()=>{
+  const p1=await db.get("SELECT * FROM users WHERE username='press1'");
+  const op=await db.run("INSERT INTO operations(kind,title,entity_id,actor,at,count) VALUES('forward','test',1,'tester','now',1)");
+  await db.run("INSERT INTO print_batch_snapshots(batch_id,operation_id,token,row_count) VALUES(1,?,'token',1)",[op.lastRowId]);
+  await db.run('INSERT INTO print_batch_items(batch_id,beneficiary_id,position,data) VALUES(1,100,0,?)',[JSON.stringify({photoFile:'approved.webp'})]);
+  await A.assertPrinterPhoto(p1,1,'approved.webp');
+  await assert.rejects(A.assertPrinterPhoto(p1,1,'unforwarded.webp'),/صلاحية/);
+  await assert.rejects(A.assertPrinterPhoto(p1,3,'approved.webp'),/صلاحية/);
+  await db.run('UPDATE operations SET undone_at=? WHERE id=?',['now',op.lastRowId]);
+  await assert.rejects(A.assertPrinterPhoto(p1,1,'approved.webp'),/صلاحية/);
+});
+test('historical batches expose forwarded records only, even when an unforwarded row retains their id',async()=>{
+  for(const [id,status]of [[80,'forwarded'],[81,'modified'],[82,'pending']])await db.run('INSERT INTO beneficiaries(id,entity_id,family_key,name,relation,photo_file,review_status,print_batch_id,updated_at) VALUES(?,2,?,?,?,?,?,2,?)',[id,String(id),`فرد ${id}`,'موظف أساسي',`${id}.webp`,status,'now']);
+  assert.deepEqual((await B.exportRows({printBatch:2})).map(r=>r.id),[80]);
+  const p1=await db.get("SELECT * FROM users WHERE username='press1'");
+  assert.equal((await B.listBatches(200,{role:'tpa'})).find(r=>r.id===2).total,1);
+  await assert.rejects(A.assertPrinterPhoto(p1,2,'80.webp'),/صلاحية/);
+});
+test('initial production grants exclude customs and Tosyali and preserve account credentials',async()=>{
+  const {openDb}=await import('../lib/db-node.js');
+  const {currentPrinterPlan,configureCurrentPrinter}=await import('../scripts/configure-current-printer.mjs');
+  const file=path.join(fs.mkdtempSync(path.join(os.tmpdir(),'printer-grants-')),'app.db');
+  const raw=openDb(file);
+  raw.prepare("INSERT INTO entities(id,code,name_ar,card_prefix) VALUES(4,'Tosyali','توسيالي','TOS')").run();
+  raw.prepare("INSERT INTO users(username,display_name,role,password_hash,created_at) VALUES('currentpress','المطبعة','printer','unchanged-hash','now')").run();
+  const plan=currentPrinterPlan(raw);
+  assert.deepEqual(plan.granted.map(e=>e.id),[1,2]);assert.deepEqual(plan.excluded.map(e=>e.id),[3,4]);raw.close();
+  const result=configureCurrentPrinter({dbFile:file,token:plan.token});assert.equal(result.passwordUnchanged,true);
+  const verify=openDb(file);
+  assert.equal(verify.prepare("SELECT password_hash FROM users WHERE username='currentpress'").get().password_hash,'unchanged-hash');
+  assert.deepEqual(verify.prepare('SELECT entity_id FROM printer_entity_access ORDER BY entity_id').all().map(r=>r.entity_id),[1,2]);
+  verify.prepare("INSERT INTO users(username,display_name,role,password_hash,created_at) VALUES('otherpress','الثانية','printer','hash','now')").run();
+  assert.throws(()=>currentPrinterPlan(verify),/تحديد حساب/);verify.close();
+});

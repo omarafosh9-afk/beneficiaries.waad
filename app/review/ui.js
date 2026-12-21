@@ -1,4 +1,5 @@
 'use client';
+import { useEffect, useRef } from 'react';
 // عناصر عرض صغيرة مشتركة بين شاشة جهة العمل وشاشة الشركة.
 
 export const STATUS = {
@@ -19,10 +20,12 @@ export function relLabel(r) {
 
 export function dobText(d) {
   if (!d) return '';
-  // العرض دائمًا dd/mm/yyyy (يُكتب من اليسار لليمين في الخلية).
+  // تُعرض سنة الميلاد فقط؛ تبقى القيمة الأصلية كاملة للتحرير.
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(d);
-  return m ? `${m[3]}/${m[2]}/${m[1]}` : d;
+  return m ? m[1] : d;
 }
+
+export function maskBirthYear(value){return String(value).replace(/[٠-٩]/g,d=>String(d.charCodeAt(0)-0x660)).replace(/\D/g,'').slice(0,4);}
 
 export function missingOf(m) {
   const out = [];
@@ -201,11 +204,28 @@ export function Prev({ value, ltr }) {
   );
 }
 
-export function Dialog({ title, onClose, children, wide, sticky }) {
+export function Dialog({ title, onClose, children, wide, sticky, panelWidth }) {
+  const panel = useRef(null);
+  const close = useRef(onClose);
+  close.current = onClose;
+  useEffect(() => {
+    const previous = document.activeElement;
+    panel.current?.focus();
+    return () => previous?.isConnected && previous.focus();
+  }, []);
+  function onKeyDown(e) {
+    if (e.key === 'Escape' && !sticky) { e.preventDefault(); close.current(); }
+    if (e.key !== 'Tab') return;
+    const items = Array.from(panel.current.querySelectorAll('button, input, select, textarea, a[href], [tabindex]')).filter((el) => !el.disabled && el.tabIndex >= 0);
+    const first = items[0]; const last = items[items.length - 1];
+    if (!first) { e.preventDefault(); return; }
+    if (e.shiftKey && (document.activeElement === first || document.activeElement === panel.current)) { e.preventDefault(); last.focus(); }
+    else if (!e.shiftKey && (document.activeElement === last || document.activeElement === panel.current)) { e.preventDefault(); first.focus(); }
+  }
   return (
     <div className="fixed inset-0 z-50 bg-[rgba(16,24,40,0.45)] flex items-center justify-center p-4" onClick={(e) => !sticky && e.target === e.currentTarget && onClose()}>
-      <div role="dialog" aria-modal="true" aria-label={title}
-        className={`w-full ${wide ? 'max-w-[520px]' : 'max-w-[480px]'} bg-white rounded-2xl p-6 flex flex-col gap-4 shadow-[0_24px_48px_rgba(16,24,40,0.2)]`}>
+      <div ref={panel} tabIndex={-1} onKeyDown={onKeyDown} role="dialog" aria-modal="true" aria-label={title} style={panelWidth?{maxWidth:panelWidth}:undefined}
+        className={`w-full max-h-[90dvh] overflow-y-auto ${wide ? 'max-w-[520px]' : 'max-w-[480px]'} bg-white rounded-2xl p-6 flex flex-col gap-4 shadow-[0_24px_48px_rgba(16,24,40,0.2)]`}>
         <h2 className="m-0 text-lg font-bold">{title}</h2>
         {children}
       </div>

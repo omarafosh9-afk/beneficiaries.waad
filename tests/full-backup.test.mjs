@@ -1,0 +1,51 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import os from 'node:os';
+import {DatabaseSync} from 'node:sqlite';
+import {spawnSync} from 'node:child_process';
+const {createFullBackup}=await import('../scripts/create-full-backup.mjs');
+test('stopped backup includes committed WAL rows in a standalone database and rejects stale destination journals',async()=>{
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'backup-wal-'));
+  const dbFile=path.join(dir,'app.db'),storageDir=path.join(dir,'storage'),outputDir=path.join(dir,'snapshot');
+  fs.mkdirSync(storageDir);
+  const source=new DatabaseSync(dbFile);
+  try {
+    source.exec('PRAGMA journal_mode=WAL; CREATE TABLE beneficiaries(id INTEGER PRIMARY KEY,entity_id INTEGER); CREATE TABLE users(id INTEGER); PRAGMA wal_checkpoint(TRUNCATE); INSERT INTO beneficiaries VALUES(17,3)');
+    const wal=fs.readFileSync(dbFile+'-wal');
+    assert.ok(wal.length>0);
+    await createFullBackup({dbFile,storageDir,outputDir,applicationStopped:true});
+    assert.deepEqual(fs.readFileSync(dbFile+'-wal'),wal);
+    const standalone=path.join(dir,'restored.db');
+    fs.copyFileSync(path.join(outputDir,'app.db'),standalone);
+    const restored=new DatabaseSync(standalone,{readOnly:true});
+    assert.equal(restored.prepare('SELECT id FROM beneficiaries').get().id,17);
+    restored.close();
+    const stale=path.join(dir,'stale');
+    fs.mkdirSync(stale);
+    fs.writeFileSync(path.join(stale,'app.db-journal'),'incomplete');
+    await assert.rejects(createFullBackup({dbFile,storageDir,outputDir:stale,applicationStopped:true}),/exists/);
+  } finally { source.close(); }
+});
+test('complete backup contains verified database and photos and never changes the source',async()=>{
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'full-backup-'));
+  const dbFile=path.join(dir,'app.db'),storageDir=path.join(dir,'storage'),outputDir=path.join(dir,'backup');
+  const db=new DatabaseSync(dbFile);
+  db.exec('CREATE TABLE beneficiaries(id INTEGER,entity_id INTEGER,seq INTEGER); CREATE TABLE users(id INTEGER); INSERT INTO beneficiaries VALUES(1,2,57);INSERT INTO users VALUES(1)');db.close();
+  fs.mkdirSync(path.join(storageDir,'Jalyana'),{recursive:true});fs.writeFileSync(path.join(storageDir,'Jalyana','57.webp'),'same-photo');
+  const before=fs.readFileSync(dbFile);
+  const manifest=await createFullBackup({dbFile,storageDir,outputDir,applicationStopped:true});
+  assert.equal(manifest.database.jalyanaRows,1);assert.equal(manifest.photos.fileCount,1);
+  assert.equal(manifest.database.integrity,'ok');assert.equal(manifest.photos.verified,true);
+  assert.equal(manifest.database.sha256.length,64);assert.equal(manifest.photos.sha256.length,64);
+  assert.ok(fs.existsSync(path.join(outputDir,'manifest.json')));
+  assert.deepEqual(fs.readFileSync(dbFile),before);
+  assert.equal(fs.readFileSync(path.join(storageDir,'Jalyana','57.webp'),'utf8'),'same-photo');
+  const restore=path.join(dir,'restore');fs.mkdirSync(restore);
+  const tar=process.platform==='win32'?path.join(process.env.SystemRoot,'System32','tar.exe'):'tar';
+  assert.equal(spawnSync(tar,['-xzf',path.join(outputDir,'photos.tgz'),'-C',restore]).status,0);
+  assert.equal(fs.readFileSync(path.join(restore,'Jalyana','57.webp'),'utf8'),'same-photo');
+  await assert.rejects(createFullBackup({dbFile,storageDir,outputDir,applicationStopped:true}),/exists|موجود/);
+  await assert.rejects(createFullBackup({dbFile,storageDir,outputDir:path.join(storageDir,'bad'),applicationStopped:true}),/داخل|inside/);
+});

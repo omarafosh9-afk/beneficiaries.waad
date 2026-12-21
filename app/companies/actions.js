@@ -4,6 +4,7 @@ import { requireUser, actorName } from '../../lib/auth.js';
 import { createEntity, renameEntity, deleteEntity, listEntities } from '../../lib/entities.js';
 import { previewImport, applyImport } from '../../lib/beneficiary-import.js';
 import { withOperation } from '../../lib/operations.js';
+import { getDb } from '../../lib/db.js';
 
 // إدارة الجهات والاستيراد لـ TPA فقط.
 async function guard(fn) {
@@ -25,8 +26,18 @@ export async function createEntityAction(input) {
   return guard(async () => ({ created: await createEntity(input) }));
 }
 
-export async function renameEntityAction(id, name) {
-  return guard(async () => ({ renamed: await renameEntity(id, name) }));
+export async function renameEntityAction(id, name, companyNumber) {
+  return guard(async () => ({ renamed: await renameEntity(id, name, companyNumber) }));
+}
+
+export async function setCardsVisibleAction(id, visible) {
+  return guard(async () => {
+    if (typeof visible !== 'boolean') throw new Error('إعداد ظهور البطاقة غير صحيح.');
+    const db=await getDb();
+    const result=await db.run('UPDATE entities SET cards_visible=? WHERE id=?',[visible?1:0,Number(id)]);
+    if(!result.changes)throw new Error('الجهة غير موجودة.');
+    return {};
+  });
 }
 
 export async function deleteEntityAction(id) {
