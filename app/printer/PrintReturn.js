@@ -35,7 +35,7 @@ export default function PrintReturn({batchId}){
   const c=preview?.counts;
   return <section className="border border-[#E3E8EF] rounded-xl p-4 flex flex-col gap-3 bg-[#F8FAFC]" aria-label="ملف المطبوع">
     <h3 className="m-0 text-base font-bold">ملف المطبوع وتاريخ الطباعة</h3>
-    <p className="m-0 text-sm text-[#5B6475]">نزّل القالب، أضف تاريخ الطباعة لكل بطاقة مطبوعة (مثال 2026-12-21)، ثم ارفعه. ستظهر معاينة قبل أي تسجيل.</p>
+    <p className="m-0 text-sm text-[#5B6475]">القالب هو نفس ملف «قائمة البطاقات» الذي تستلمه المطبعة مع عمودين: Printed (1) وPdate (تاريخ الطباعة). املأهما للبطاقات المطبوعة ثم ارفع الملف، وستظهر معاينة قبل أي تسجيل.</p>
     <div className="flex flex-wrap items-center gap-3">
       <a className={btn.ghost} href={url} download>تحميل القالب</a>
       <label className="text-sm font-semibold flex items-center gap-2">رفع الملف<input ref={input} type="file" accept=".xlsx,.xls,.csv" disabled={busy} onChange={choose}/></label>

@@ -24,10 +24,10 @@ test('template lists the batch with an empty print-date column',async()=>{
   const p=await H.previewHandoff(2,{readPhoto});
   batchId=(await H.commitHandoff(2,p.token,'t',{readPhoto,printerUserId:101})).id;
   const t=await R.printReturnTemplate(batchId);
-  const sheet=XLSX.read(t.buffer,{type:'buffer'}).Sheets['المطبوع'];
+  const sheet=XLSX.read(t.buffer,{type:'buffer'}).Sheets.Sheet1;
   const rows=XLSX.utils.sheet_to_json(sheet,{defval:'x'});
   assert.equal(rows.length,3);
-  assert.ok('تاريخ الطباعة' in rows[0]&&rows[0]['رقم البطاقة'].startsWith('JFZ'));
+  assert.ok(rows[0]['رقم البطاقة'].startsWith('JFZ')&&'Printed' in rows[0]&&'Pdate' in rows[0]&&'مسار الصورة' in rows[0]);
 });
 test('dates: iso, day-first, Excel serial, rejects bad/future',()=>{
   assert.equal(R.parsePrintDate('2026-12-21').iso,'2026-12-21');
@@ -40,7 +40,7 @@ test('dates: iso, day-first, Excel serial, rejects bad/future',()=>{
   assert.ok(R.parsePrintDate('').empty);
 });
 test('preview flags problems; commit writes only valid rows, sets printed + date, and is undoable',async()=>{
-  const buf=file([['رقم البطاقة','تاريخ الطباعة'],['JFZ2026100001','2026-12-20'],['JFZ2026100001','2026-12-20'],['JFZ2026100002',''],['NOPE','2026-12-20'],['JFZ2026100003','غلط']]);
+  const buf=file([['رقم البطاقة','Printed','Pdate'],['JFZ2026100001','1',46376.61],['JFZ2026100001','1','2026-12-20'],['JFZ2026100002','',''],['NOPE','1','2026-12-20'],['JFZ2026100003','1','']]);
   const p=await R.previewPrintReturn(batchId,buf);
   assert.equal(p.counts.ok,1);assert.equal(p.counts.skip,1);assert.equal(p.counts.error,3);assert.equal(p.counts.missing,2);
   await assert.rejects(R.commitPrintReturn(batchId,buf,'bad','t'),/تغيرت/);
@@ -55,5 +55,5 @@ test('preview flags problems; commit writes only valid rows, sets printed + date
   assert.deepEqual({...await db.get('SELECT review_status s,printed_at d FROM beneficiaries WHERE id=1')},{s:'forwarded',d:null});
 });
 test('file without the date column is rejected',async()=>{
-  await assert.rejects(R.previewPrintReturn(batchId,file([['رقم البطاقة'],['JFZ2026100001']])),/تاريخ الطباعة/);
+  await assert.rejects(R.previewPrintReturn(batchId,file([['رقم البطاقة'],['JFZ2026100001']])),/Pdate/);
 });
