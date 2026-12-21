@@ -10,6 +10,7 @@ export const STATUS = {
   forwarded: { label: 'مرحّل', bg: '#F1ECFE', fg: '#6D28D9', icon: 'send' },
   printed: { label: 'مطبوع', bg: '#E6F6F4', fg: '#0F766E', icon: 'check' },
   delivered: { label: 'مُسلَّم', bg: '#1F2937', fg: '#FFFFFF', icon: 'check' },
+  reprint: { label: 'تعديل بعد الطباعة', bg: '#FDF2E9', fg: '#B54708', icon: 'pencil' },
 };
 export const LOCKED = new Set(['forwarded', 'printed', 'delivered']);
 export const RELATIONS = ['موظف أساسي', 'زوجة', 'زوج', 'ابن', 'ابنة', 'أب', 'أم'];

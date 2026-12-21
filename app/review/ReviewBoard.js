@@ -9,7 +9,7 @@ import {
   records, membersLabel, cardsLabel,
 } from './ui';
 import {
-  previewApprovalAction, approveAction, previewMarkPrintedAction, markPrintedAction, returnAction, deleteAction, restoreAction,
+  previewApprovalAction, approveAction, previewMarkPrintedAction, markPrintedAction, previewMarkReprintAction, markReprintAction, returnAction, deleteAction, restoreAction,
   previewFixRelationsAction, fixRelationsAction,
 } from './actions';
 import EditDrawer from './EditDrawer';
@@ -20,7 +20,7 @@ import {HandoffDialog} from '../printer/PrintWorkspace';
 
 const TABS = {
   entity: ['all', 'pending', 'needs_edit', 'correct', 'modified', 'forwarded'],
-  tpa: ['all', 'pending', 'needs_edit', 'modified', 'correct', 'ready', 'forwarded', 'printed', 'delivered', 'deleted'],
+  tpa: ['all', 'pending', 'needs_edit', 'modified', 'correct', 'ready', 'forwarded', 'printed', 'reprint', 'delivered', 'deleted'],
 };
 const READY_TAB = { label: 'جاهز للترحيل', bg: '#E7F6EC', fg: '#126B33' };
 const DELETED_TAB = { label: 'محذوف', bg: '#FEE4E2', fg: '#B42318' };
@@ -155,7 +155,7 @@ export default function ReviewBoard({ mode, user, entities: ENTITIES = [] }) {
   const rows = useMemo(() => (data ? (data.families ? data.families.flatMap((f) => f.members) : data.rows) : []), [data]);
   // في فلتر خلط الجنس يُحدَّد أي سجل غير مرحَّل للتصحيح الجماعي؛ غير ذلك TPA تحدد الجاهز للترحيل فقط.
   const canSelect = useCallback(
-    (m) => !m.deleted && (isTpa && tab === 'forwarded' ? m.status === 'forwarded' : isTpa && completeness !== 'gender' ? isReady(m) : !LOCKED.has(m.status)),
+    (m) => !m.deleted && (isTpa && ['forwarded', 'printed', 'reprint'].includes(tab) ? m.status === tab : isTpa && completeness !== 'gender' ? isReady(m) : !LOCKED.has(m.status)),
     [isTpa, completeness]
   );
   const selectable = rows.filter(canSelect);
@@ -189,6 +189,20 @@ export default function ReviewBoard({ mode, user, entities: ENTITIES = [] }) {
     setSel(new Set());
     setAllMatching(false);
     say(`تم الاعتماد: ${records(r.result.approved)}${r.result.incompleteCount ? ` — لم يُعتمد ${records(r.result.incompleteCount)} لنقص البيانات` : ''}`);
+    reload();
+  }
+  async function openReprint() {
+    const r = await previewMarkReprintAction(target);
+    if (!r.ok) return say(r.error);
+    setDialog({ kind: 'reprint', target, counts: r.counts, reason: '' });
+  }
+  async function doReprint() {
+    const r = await markReprintAction(dialog.target, dialog.reason);
+    if (!r.ok) return say(r.error);
+    setDialog(null);
+    setSel(new Set());
+    setAllMatching(false);
+    say(`تم تحويل ${records(r.result.reprint)} إلى «تعديل بعد الطباعة»`);
     reload();
   }
   async function openPrinted() {
@@ -388,7 +402,12 @@ export default function ReviewBoard({ mode, user, entities: ENTITIES = [] }) {
             <button type="button" className={btn.warn} onClick={openFixRel}><Icon name="check" size={14} />تصحيح الصلة {selCount === null || !sel.size ? '(كل المطابق)' : `(${selCount})`}</button>
           )}
           <button type="button" className={btn.ghost} onClick={() => setAdding(true)}><Icon name="plus" />إضافة مستفيد</button>
-          {isTpa && tab === 'forwarded' && (
+          {isTpa && tab === 'printed' && (
+            <button type="button" className={btn.warn} disabled={!allMatching && !sel.size} onClick={openReprint}>
+              <Icon name="pencil" size={14} />تحويل إلى تعديل بعد الطباعة {selCount === null ? '(كل المطابق)' : `(${selCount})`}
+            </button>
+          )}
+          {isTpa && (tab === 'forwarded' || tab === 'reprint') && (
             <button type="button" className={btn.primary} disabled={!allMatching && !sel.size} onClick={openPrinted}>
               <Icon name="check" strokeWidth={2.4} />تحويل إلى مطبوع {selCount === null ? '(كل المطابق)' : `(${selCount})`}
             </button>
@@ -500,10 +519,24 @@ export default function ReviewBoard({ mode, user, entities: ENTITIES = [] }) {
 
       {dialog?.kind === 'export' && <ExportDialog query={query} canViewCards={canViewCards} scopeLabel={data?.sequenceTrial?'عينة 40 موظفًا — التسلسل الجديد':data?.sequenceTrialAvailable?'القائمة العامة — التسلسل الأصلي، وليس ترتيب العينة':null} onClose={() => setDialog(null)} />}
       {dialog?.kind === 'cards' && <CardNumberingDialog entityId={Number(entity)} onClose={() => setDialog(null)} onIssued={reload} />}
+      {dialog?.kind === 'reprint' && (
+        <Dialog title="تحويل إلى «تعديل بعد الطباعة»" onClose={() => setDialog(null)}>
+          <Count bg="#FDF2E9" fg="#B54708" label="ستصبح «تعديل بعد الطباعة» (قابلة للتعديل، ولا تذهب للمطبعة)" n={dialog.counts.printed} />
+          {!!dialog.counts.other && <Count bg="#F2F4F7" fg="#344054" label="لن تتغير (ليست «مطبوع»)" n={dialog.counts.other} />}
+          <label className="flex flex-col gap-1.5 text-sm font-semibold">سبب التعديل (خطأ المطبعة)
+            <input value={dialog.reason} maxLength={300} onChange={(e) => setDialog({ ...dialog, reason: e.target.value })} placeholder="مثال: اسم مطبوع خطأ في البطاقة" className="h-11 px-3 border border-[#D5DCE6] rounded-[10px] bg-white" />
+          </label>
+          <p className="m-0 text-xs text-[#5B6475]">بعد التصحيح اطبعها عندكم ثم حوّلها إلى «مطبوع» بتاريخ الطباعة الجديد من تبويب «تعديل بعد الطباعة». يمكن التراجع من سجل العمليات.</p>
+          <div className="flex flex-wrap gap-2">
+            <button type="button" className={btn.primary} disabled={dialog.reason.trim().length < 3} onClick={doReprint}><Icon name="check" strokeWidth={2.4} />تأكيد التحويل</button>
+            <button type="button" className={btn.ghost} onClick={() => setDialog(null)}>إلغاء</button>
+          </div>
+        </Dialog>
+      )}
       {dialog?.kind === 'printed' && (
         <Dialog title="تحويل من مرحّل إلى مطبوع" onClose={() => setDialog(null)}>
-          <Count bg="#E6F6F4" fg="#0F766E" label="ستصبح «مطبوع»" n={dialog.counts.forwarded} />
-          {!!dialog.counts.other && <Count bg="#F2F4F7" fg="#344054" label="لن تتغير (ليست «مرحّل»)" n={dialog.counts.other} />}
+          <Count bg="#E6F6F4" fg="#0F766E" label={dialog.counts.reprinted ? 'ستصبح «مطبوع» (مرحّل أو مطبوعة عندنا بعد التعديل)' : 'ستصبح «مطبوع»'} n={dialog.counts.forwarded} />
+          {!!dialog.counts.other && <Count bg="#F2F4F7" fg="#344054" label="لن تتغير (ليست «مرحّل» ولا «تعديل بعد الطباعة»)" n={dialog.counts.other} />}
           <label className="flex flex-col gap-1.5 text-sm font-semibold">تاريخ الطباعة
             <input type="date" dir="ltr" value={dialog.date} max={new Date().toISOString().slice(0, 10)} min="2020-01-01" onChange={(e) => setDialog({ ...dialog, date: e.target.value })} className="h-11 px-3 border border-[#D5DCE6] rounded-[10px] bg-white w-48" />
           </label>
@@ -828,6 +861,7 @@ function Row({ m, cols, canViewCards, showPreviousSeq, flat, isTpa, selected, se
       <div className="px-2 py-1.5 flex flex-col items-start gap-1">
         <StatusBadge status={m.status} />
         {m.batch && <span className="text-xs text-[#5B6475]">دفعة الطباعة {m.batch}</span>}
+        {m.status === 'reprint' && m.note && <span className="text-xs text-[#B54708]">السبب: {m.note}</span>}
         {m.printedAt && <span dir="ltr" title="تاريخ الطباعة" className="text-xs tabular-nums text-[#0F766E]">{m.printedAt}</span>}
         {!isTpa && m.status === 'pending' && missingOf(m).length > 0 && (
           <span className="text-xs font-semibold text-[#B42318]">ناقص: {missingOf(m).join('، ')}</span>

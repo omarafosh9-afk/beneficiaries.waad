@@ -6,7 +6,7 @@ import { preparePhoto, writePhoto } from '../../lib/photos.js';
 import { onCloudflare } from '../../lib/db.js';
 import { withOperation } from '../../lib/operations.js';
 import { canViewCards,redactCards } from '../../lib/cards.js';
-import { previewMarkPrinted, markPrinted } from '../../lib/print-return.js';
+import { previewMarkPrinted, markPrinted, previewMarkReprint, markReprint } from '../../lib/print-return.js';
 import {
   searchFamilies, familyMembers, moveToFamily,
   approve, previewApproval, addBeneficiary, jobMergeInfo, setBenStatus, previewFixRelations, fixRelations, softDelete, restoreDeleted, editBeneficiary, getBeneficiary, returnForEdit, previewForward, forward,
@@ -204,5 +204,17 @@ export async function markPrintedAction(target, date) {
   return guard(['tpa'], async (u) => ({
     result: await op(u, 'print', (r) => `تحويل يدوي إلى مطبوع (${r?.printed ?? ''}) بتاريخ ${r?.date ?? ''}`, opScope(u, target),
       () => markPrinted(scopedTarget(u, target), date, actorName(u))),
+  }));
+}
+
+// «مطبوع» ← «تعديل بعد الطباعة»: تصحيح أخطاء المطبعة؛ تُطبع عندنا ولا تُرحَّل للمطبعة.
+export async function previewMarkReprintAction(target) {
+  return guard(['tpa'], async (u) => ({ counts: await previewMarkReprint(scopedTarget(u, target)) }));
+}
+
+export async function markReprintAction(target, reason) {
+  return guard(['tpa'], async (u) => ({
+    result: await op(u, 'reprint', (r) => `تحويل إلى «تعديل بعد الطباعة» (${r?.reprint ?? ''})`, opScope(u, target),
+      () => markReprint(scopedTarget(u, target), reason, actorName(u))),
   }));
 }

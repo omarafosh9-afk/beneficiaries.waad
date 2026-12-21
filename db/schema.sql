@@ -18,7 +18,7 @@ CREATE TABLE beneficiaries (
   card2 TEXT,
   photo_file TEXT,
   review_status TEXT NOT NULL DEFAULT 'pending'
-    CHECK (review_status IN ('pending','correct','modified','needs_edit','forwarded','printed','delivered')),
+    CHECK (review_status IN ('pending','correct','modified','needs_edit','forwarded','printed','delivered','reprint')),
   review_note TEXT,
   modified_reason TEXT,
   print_batch_id INTEGER REFERENCES print_batches(id),
