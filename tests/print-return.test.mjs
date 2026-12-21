@@ -90,3 +90,16 @@ test('printed→reprint (our own printing): editable, stays reprint after edit, 
   assert.deepEqual([b.review_status,b.printed_at,b.review_note],['printed','2026-12-21',null]);
   const integrity=await db.all('PRAGMA integrity_check');assert.equal(integrity[0].integrity_check,'ok');
 });
+test('a forwarded card can be pulled to reprint: disappears from the printer batch and its count',async()=>{
+  const B=await import('../lib/beneficiaries.js');
+  await db.run("UPDATE beneficiaries SET review_status='forwarded',printed_at=NULL WHERE id IN (2,3)");
+  const before=(await B.exportRows({printBatch:batchId,sort:'card'})).map(r=>r.id);
+  assert.ok(before.includes(3));
+  assert.equal((await R.markReprint({ids:[3]},'صلة خاطئة','t')).reprint,1);
+  assert.equal((await B.getBeneficiary(3)).review_status,'reprint');
+  assert.equal((await B.exportRows({printBatch:batchId,sort:'card'})).some(r=>r.id===3),false);
+  const list=(await B.listBatches(10)).find(x=>x.id===batchId);
+  assert.equal(list.total,before.length-1);
+  const p=await R.previewPrintReturn(batchId,file([['رقم البطاقة','Printed','Pdate'],['JFZ2026100003','1','2026-12-20']]));
+  assert.equal(p.counts.error,1);
+});

@@ -207,7 +207,7 @@ export async function markPrintedAction(target, date) {
   }));
 }
 
-// «مطبوع» ← «تعديل بعد الطباعة»: تصحيح أخطاء المطبعة؛ تُطبع عندنا ولا تُرحَّل للمطبعة.
+// «مرحّل»/«مطبوع» ← «تعديل بعد الطباعة»: سحب بطاقة بها خطأ؛ تُصحَّح وتُطبع عندنا ولا تراها المطبعة.
 export async function previewMarkReprintAction(target) {
   return guard(['tpa'], async (u) => ({ counts: await previewMarkReprint(scopedTarget(u, target)) }));
 }

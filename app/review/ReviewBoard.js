@@ -402,7 +402,7 @@ export default function ReviewBoard({ mode, user, entities: ENTITIES = [] }) {
             <button type="button" className={btn.warn} onClick={openFixRel}><Icon name="check" size={14} />تصحيح الصلة {selCount === null || !sel.size ? '(كل المطابق)' : `(${selCount})`}</button>
           )}
           <button type="button" className={btn.ghost} onClick={() => setAdding(true)}><Icon name="plus" />إضافة مستفيد</button>
-          {isTpa && tab === 'printed' && (
+          {isTpa && (tab === 'printed' || tab === 'forwarded') && (
             <button type="button" className={btn.warn} disabled={!allMatching && !sel.size} onClick={openReprint}>
               <Icon name="pencil" size={14} />تحويل إلى تعديل بعد الطباعة {selCount === null ? '(كل المطابق)' : `(${selCount})`}
             </button>
@@ -521,10 +521,10 @@ export default function ReviewBoard({ mode, user, entities: ENTITIES = [] }) {
       {dialog?.kind === 'cards' && <CardNumberingDialog entityId={Number(entity)} onClose={() => setDialog(null)} onIssued={reload} />}
       {dialog?.kind === 'reprint' && (
         <Dialog title="تحويل إلى «تعديل بعد الطباعة»" onClose={() => setDialog(null)}>
-          <Count bg="#FDF2E9" fg="#B54708" label="ستصبح «تعديل بعد الطباعة» (قابلة للتعديل، ولا تذهب للمطبعة)" n={dialog.counts.printed} />
-          {!!dialog.counts.other && <Count bg="#F2F4F7" fg="#344054" label="لن تتغير (ليست «مطبوع»)" n={dialog.counts.other} />}
-          <label className="flex flex-col gap-1.5 text-sm font-semibold">سبب التعديل (خطأ المطبعة)
-            <input value={dialog.reason} maxLength={300} onChange={(e) => setDialog({ ...dialog, reason: e.target.value })} placeholder="مثال: اسم مطبوع خطأ في البطاقة" className="h-11 px-3 border border-[#D5DCE6] rounded-[10px] bg-white" />
+          <Count bg="#FDF2E9" fg="#B54708" label="ستُسحب من المطبعة وتصبح «تعديل بعد الطباعة» (قابلة للتعديل، ولا تراها المطبعة)" n={dialog.counts.printed} />
+          {!!dialog.counts.other && <Count bg="#F2F4F7" fg="#344054" label="لن تتغير (ليست «مرحّل» ولا «مطبوع»)" n={dialog.counts.other} />}
+          <label className="flex flex-col gap-1.5 text-sm font-semibold">سبب التعديل
+            <input value={dialog.reason} maxLength={300} onChange={(e) => setDialog({ ...dialog, reason: e.target.value })} placeholder="مثال: اسم أو صلة خاطئة اكتشفناها" className="h-11 px-3 border border-[#D5DCE6] rounded-[10px] bg-white" />
           </label>
           <p className="m-0 text-xs text-[#5B6475]">بعد التصحيح اطبعها عندكم ثم حوّلها إلى «مطبوع» بتاريخ الطباعة الجديد من تبويب «تعديل بعد الطباعة». يمكن التراجع من سجل العمليات.</p>
           <div className="flex flex-wrap gap-2">
