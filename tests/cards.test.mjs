@@ -87,3 +87,20 @@ test('any other entity (e.g. Tosyali) is numbered with its own prefix and compan
   assert.equal((await C.issueCards(e.id,(await C.previewCards(e.id)).token,'tester')).issued,0);
   await assert.rejects(C.previewCards(1),/غير متاح/);
 });
+test('card prefix is editable before issuance (validated), locked after the first card',async()=>{
+  const db=await getDb();
+  const {createEntity,renameEntity}=await import('../lib/entities.js');
+  await createEntity({name:'جهة اختبار',code:'Zeta',companyNumber:9});
+  const e=await db.get("SELECT id FROM entities WHERE code='Zeta'");
+  await assert.rejects(renameEntity(e.id,'جهة اختبار',9,'1x'),/بادئة/);
+  await renameEntity(e.id,'جهة اختبار',9,'zt');
+  assert.equal((await db.get('SELECT card_prefix p FROM entities WHERE id=?',[e.id])).p,'ZT');
+  await renameEntity(e.id,'جهة اختبار',9,'ZTA');
+  const ins='INSERT INTO beneficiaries(entity_id,family_key,name,relation,dob,photo_file,review_status,seq,updated_at) VALUES(?,?,?,?,?,?,?,?,?)';
+  await db.run(ins,[e.id,'k','موظف','موظف أساسي','1980','a.webp','correct',1,'now']);
+  const p=await C.previewCards(e.id);
+  await C.issueCards(e.id,p.token,'t');
+  assert.equal((await db.get('SELECT issued_card c FROM beneficiaries WHERE entity_id=?',[e.id])).c,'ZTA2026900001');
+  await assert.rejects(renameEntity(e.id,'جهة اختبار',9,'QQQ'),/مقفلة/);
+  await renameEntity(e.id,'اسم جديد',9,'ZTA');
+});

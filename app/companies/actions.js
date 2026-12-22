@@ -26,8 +26,8 @@ export async function createEntityAction(input) {
   return guard(async () => ({ created: await createEntity(input) }));
 }
 
-export async function renameEntityAction(id, name, companyNumber) {
-  return guard(async () => ({ renamed: await renameEntity(id, name, companyNumber) }));
+export async function renameEntityAction(id, name, companyNumber, prefix) {
+  return guard(async () => ({ renamed: await renameEntity(id, name, companyNumber, prefix) }));
 }
 
 export async function setCardsVisibleAction(id, visible) {

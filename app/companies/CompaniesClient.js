@@ -57,10 +57,22 @@ export default function CompaniesClient({ initialEntities }) {
     setMsg({ ok: `أُضيفت الجهة «${r.created.name}». أنشئ لها حسابًا من صفحة المستخدمين.` });
   }
 
-  async function saveName(e) {
+  // تغيير بادئة البطاقة أو رقم الشركة يتطلب تأكيدًا صريحًا لأنهما يُقفلان بعد أول بطاقة.
+  const [confirm, setConfirm] = useState(null);
+  function askSave(e) {
     e.preventDefault();
+    const x = entities.find((y) => y.id === editing.id);
+    const prefix = String(editing.prefix || '').trim().toUpperCase();
+    const prefixChanged = !x.numberLocked && prefix !== x.prefix;
+    const numberChanged = !x.numberLocked && String(editing.companyNumber ?? '') !== String(x.companyNumber ?? '');
+    if (prefixChanged || numberChanged) return setConfirm({ x, prefix, number: editing.companyNumber, prefixChanged, numberChanged });
+    return saveName();
+  }
+
+  async function saveName() {
+    setConfirm(null);
     setBusy(true);
-    const r = await renameEntityAction(editing.id, editing.name, editing.companyNumber);
+    const r = await renameEntityAction(editing.id, editing.name, editing.companyNumber, editing.prefix);
     setBusy(false);
     if (!r.ok) return setMsg({ error: r.error });
     setEntities(r.entities);
@@ -109,6 +121,19 @@ export default function CompaniesClient({ initialEntities }) {
 
   return (
     <>
+      {confirm && (
+        <Dialog title="تأكيد تغيير ترقيم البطاقات" onClose={() => setConfirm(null)}>
+          <p className="m-0 text-sm">الجهة: <b>{confirm.x.name}</b></p>
+          {confirm.prefixChanged && <p className="m-0 text-sm">بادئة البطاقة: <b dir="ltr" className="font-mono">{confirm.x.prefix}</b> ← <b dir="ltr" className="font-mono">{confirm.prefix}</b></p>}
+          {confirm.numberChanged && <p className="m-0 text-sm">رقم الشركة: <b>{confirm.x.companyNumber ?? 'غير محدد'}</b> ← <b>{confirm.number || 'غير محدد'}</b></p>}
+          {confirm.number && <p className="m-0 text-sm">أول بطاقة ستصدر بهذا الشكل: <b dir="ltr" className="font-mono">{confirm.prefix}2026{confirm.number}00001</b></p>}
+          <p className="m-0 p-3 rounded-lg bg-[#FFF1E5] text-[#B54708] text-sm font-semibold">تنبيه: تُقفل البادئة ورقم الشركة نهائيًا بعد إصدار أول بطاقة، ولا يمكن تغييرهما بعدها.</p>
+          <div className="flex flex-wrap gap-2">
+            <button type="button" disabled={busy} className={btn.primary} onClick={saveName}>تأكيد الحفظ</button>
+            <button type="button" className={btn.ghost} onClick={() => setConfirm(null)}>إلغاء</button>
+          </div>
+        </Dialog>
+      )}
       <section className={card}>
         <h2 className="m-0 text-base font-bold">الجهات</h2>
         <div className="overflow-x-auto">
@@ -117,6 +142,7 @@ export default function CompaniesClient({ initialEntities }) {
               <tr className="text-right text-[#5B6475] border-b border-[#E3E8EF]">
                 <th className="py-2 px-2 font-semibold">الجهة</th>
                 <th className="py-2 px-2 font-semibold">الرمز</th>
+                <th className="py-2 px-2 font-semibold">بادئة البطاقة</th>
                 <th className="py-2 px-2 font-semibold">رقم الشركة</th>
                 <th className="py-2 px-2 font-semibold">المستفيدون</th>
                 <th className="py-2 px-2 font-semibold">بصورة</th>
@@ -130,7 +156,7 @@ export default function CompaniesClient({ initialEntities }) {
                 <tr key={x.id} className="border-b border-[#F0F2F5]">
                   <td className="py-2 px-2 font-semibold">
                     {editing?.id === x.id ? (
-                      <form onSubmit={saveName} className="flex items-center gap-1.5">
+                      <form onSubmit={askSave} className="flex items-center gap-1.5">
                         <input autoFocus className={`${input} h-9`} value={editing.name} onChange={(e) => setEditing({ ...editing, name: e.target.value })} />
                         <button type="submit" disabled={busy} className={btn.approve}>حفظ</button>
                         <button type="button" onClick={() => setEditing(null)} className={btn.edit}>إلغاء</button>
@@ -138,9 +164,15 @@ export default function CompaniesClient({ initialEntities }) {
                     ) : x.name}
                   </td>
                   <td className="py-2 px-2 font-mono" dir="ltr">{x.code}</td>
+                  <td className="py-2 px-2 font-mono" dir="ltr">
+                    {editing?.id === x.id && !x.numberLocked ?
+                      <input className={`${input} h-9 w-24 font-mono uppercase`} dir="ltr" maxLength={5} aria-label="بادئة البطاقة" value={editing.prefix ?? ''}
+                        onChange={(e) => setEditing({ ...editing, prefix: e.target.value.replace(/[^A-Za-z0-9]/g, '').toUpperCase() })} /> :
+                      <>{x.prefix}{x.numberLocked && <small className="block font-sans text-[#5B6475]" dir="rtl">مقفلة بعد الإصدار</small>}</>}
+                  </td>
                   <td className="py-2 px-2">
                     {editing?.id === x.id && !x.numberLocked ?
-                      <CompanyNumber entities={entities} current={x} value={editing.companyNumber} prefix={x.prefix}
+                      <CompanyNumber entities={entities} current={x} value={editing.companyNumber} prefix={String(editing.prefix || x.prefix)}
                         onChange={companyNumber=>setEditing({...editing,companyNumber})} /> :
                       <>{x.companyNumber ?? 'غير محدد'}{x.numberLocked && <small className="block text-[#5B6475]">مقفل بعد الإصدار</small>}</>}
                   </td>
