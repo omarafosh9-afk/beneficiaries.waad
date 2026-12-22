@@ -68,3 +68,22 @@ test('issuance validates preview, is atomic, audited and reruns issue zero cards
   assert.equal((await C.issueCards(2,again.token,'test')).issued,0);
   assert.equal((await db.get('SELECT next_number FROM card_numbering_state WHERE entity_id=2')).next_number,100002);
 });
+test('any other entity (e.g. Tosyali) is numbered with its own prefix and company number; Cement/legacy stay blocked',async()=>{
+  const db=await getDb();
+  const {createEntity}=await import('../lib/entities.js');
+  await createEntity({name:'توسيالي صلب',code:'Tosyali',companyNumber:5});
+  const e=await db.get("SELECT id,card_prefix FROM entities WHERE code='Tosyali'");
+  assert.equal(e.card_prefix,'TOS');
+  const ins='INSERT INTO beneficiaries(entity_id,family_key,name,relation,dob,photo_file,review_status,seq,updated_at) VALUES(?,?,?,?,?,?,?,?,?)';
+  await db.run(ins,[e.id,'k1','موظف','موظف أساسي','1980','a.webp','correct',1,'now']);
+  await db.run(ins,[e.id,'k1','زوجته','زوجة','1985','b.webp','correct',2,'now']);
+  const preview=await C.previewCards(e.id);
+  assert.deepEqual([preview.prefix,preview.companyNumber,preview.people,preview.issues.length],['TOS',5,2,0]);
+  const r=await C.issueCards(e.id,preview.token,'tester');
+  assert.equal(r.issued,2);
+  const cards=(await db.all('SELECT issued_card c FROM beneficiaries WHERE entity_id=? ORDER BY seq',[e.id])).map(x=>x.c);
+  assert.deepEqual(cards,['TOS2026500001','TOS2026500001W']);
+  assert.equal((await db.get('SELECT next_number n FROM card_numbering_state WHERE entity_id=?',[e.id])).n,100002);
+  assert.equal((await C.issueCards(e.id,(await C.previewCards(e.id)).token,'tester')).issued,0);
+  await assert.rejects(C.previewCards(1),/غير متاح/);
+});

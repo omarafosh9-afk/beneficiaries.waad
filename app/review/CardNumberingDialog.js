@@ -2,7 +2,7 @@
 import { useEffect, useState } from 'react';
 import { Dialog, btn, relLabel } from './ui';
 
-export default function CardNumberingDialog({ entityId=2,onClose, onIssued }) {
+export default function CardNumberingDialog({ entityId=2,entityName,onClose, onIssued }) {
   const customs=Number(entityId)===3;
   const [scope,setScope]=useState('ready');
   const [preview, setPreview] = useState(null);
@@ -26,7 +26,7 @@ export default function CardNumberingDialog({ entityId=2,onClose, onIssued }) {
       setResult(j.result); onIssued();
     } catch (e) { setError(e.message); } finally { setBusy(false); }
   }
-  return <Dialog title={`ترقيم البطاقات · ${customs?'الجمارك':'جليانة'}`} onClose={onClose} sticky={busy} wide>
+  return <Dialog title={`ترقيم البطاقات · ${customs?'الجمارك':entityName||'جليانة'}`} onClose={onClose} sticky={busy} wide>
     {customs&&!result&&<label className="flex flex-col gap-2 text-sm">نطاق الترقيم<select value={scope} disabled={busy} onChange={e=>setScope(e.target.value)} className="h-10 border rounded-lg px-3"><option value="ready">الجاهزون للطباعة فقط</option><option value="all">كل مستفيدي الجمارك غير المرحّلين</option></select></label>}
     {busy && <p role="status" className="m-0">جارٍ {preview ? 'إصدار أرقام البطاقات' : 'تجهيز المعاينة'}…</p>}
     {result ? <p role="status" className="m-0 text-[#126B33] font-semibold">تم إصدار {result.issued} بطاقة لـ {result.families} عائلة.</p> : preview && <>

@@ -397,7 +397,7 @@ export default function ReviewBoard({ mode, user, entities: ENTITIES = [] }) {
             </div>
           )}
           <button type="button" disabled={loading||!data||(!!sequenceTrial&&!data.sequenceTrial)} onClick={() => setDialog({ kind: 'export' })} className={btn.ghost}><Icon name="download" />{sequenceTrial?'تصدير العينة':'تصدير'}</button>
-          {isTpa && [2,3].includes(Number(entity)) && !sequenceTrial && <button type="button" onClick={() => setDialog({ kind: 'cards' })} className={btn.ghost}>ترقيم البطاقات</button>}
+          {isTpa && Number(entity) > 1 && !sequenceTrial && <button type="button" onClick={() => setDialog({ kind: 'cards' })} className={btn.ghost}>ترقيم البطاقات</button>}
           {completeness === 'gender' && !!data?.total && (
             <button type="button" className={btn.warn} onClick={openFixRel}><Icon name="check" size={14} />تصحيح الصلة {selCount === null || !sel.size ? '(كل المطابق)' : `(${selCount})`}</button>
           )}
@@ -518,7 +518,7 @@ export default function ReviewBoard({ mode, user, entities: ENTITIES = [] }) {
       </section>
 
       {dialog?.kind === 'export' && <ExportDialog query={query} canViewCards={canViewCards} scopeLabel={data?.sequenceTrial?'عينة 40 موظفًا — التسلسل الجديد':data?.sequenceTrialAvailable?'القائمة العامة — التسلسل الأصلي، وليس ترتيب العينة':null} onClose={() => setDialog(null)} />}
-      {dialog?.kind === 'cards' && <CardNumberingDialog entityId={Number(entity)} onClose={() => setDialog(null)} onIssued={reload} />}
+      {dialog?.kind === 'cards' && <CardNumberingDialog entityId={Number(entity)} entityName={(ENTITIES.find((x) => Number(x.id) === Number(entity)) || {}).name} onClose={() => setDialog(null)} onIssued={reload} />}
       {dialog?.kind === 'reprint' && (
         <Dialog title="تحويل إلى «تعديل بعد الطباعة»" onClose={() => setDialog(null)}>
           <Count bg="#FDF2E9" fg="#B54708" label="ستُسحب من المطبعة وتصبح «تعديل بعد الطباعة» (قابلة للتعديل، ولا تراها المطبعة)" n={dialog.counts.printed} />

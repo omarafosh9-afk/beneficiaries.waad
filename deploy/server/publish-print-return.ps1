@@ -6,7 +6,7 @@ $out=Join-Path $root 'outputs\print-return-release'
 New-Item -ItemType Directory -Force $out|Out-Null
 $archive=Join-Path $out 'print-return-release.tgz'
 $shell=Join-Path $out 'print-return-release.sh'
-$files=@('db/schema.sql','lib/schema.js','lib/db-node.js','lib/operations.js','lib/beneficiaries.js','lib/review-export.js','lib/print-return.js','app/api/printer/returns/route.js','app/printer/PrintReturn.js','app/printer/PrintWorkspace.js','app/review/ReviewBoard.js','app/review/actions.js','app/review/ui.js','lib/issues.js','lib/print-snapshots.js')
+$files=@('db/schema.sql','lib/schema.js','lib/db-node.js','lib/operations.js','lib/beneficiaries.js','lib/review-export.js','lib/print-return.js','app/api/printer/returns/route.js','app/printer/PrintReturn.js','app/printer/PrintWorkspace.js','app/review/ReviewBoard.js','app/review/actions.js','app/review/ui.js','lib/issues.js','lib/print-snapshots.js','lib/cards.js','lib/derive.js','app/review/CardNumberingDialog.js')
 foreach($file in $files){if(!(Test-Path -LiteralPath (Join-Path $root $file))){throw "ملف مفقود: $file"}}
 & "$env:SystemRoot\System32\tar.exe" -czf $archive -C $root @files
 Check 'تجهيز ملف المطبوع'
