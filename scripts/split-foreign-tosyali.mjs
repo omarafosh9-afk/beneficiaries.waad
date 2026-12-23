@@ -130,7 +130,7 @@ if (problems.length) {
 if (!apply) { console.log(`\nتجربة فقط: سيُنقل ${moving.length} سجلًا. أضف --apply للتنفيذ.`); process.exit(0); }
 
 // ---------- التنفيذ ----------
-const stamp = new Date().toISOString().replace(/\D/g, '').slice(0, 14);
+const stamp = new Date().toISOString().replace(/\D/g, '').slice(0, 14) + '-' + process.pid;
 const backup = path.join(path.dirname(path.resolve(dbFile)), `app.before-foreign-split-${stamp}.db`);
 db.exec(`VACUUM INTO '${backup.replace(/'/g, "''")}'`);
 console.log(`\nنسخة احتياطية: ${backup}`);
