@@ -88,6 +88,16 @@ if (blocked.length) console.log(`\nمسلَّمون لا يمكن نقلهم (${
 if (pulled.length) console.log(`\nمرحَّلون/مطبوعون (${pulled.length}) سيُسحبون إلى «تعديل بعد الطباعة» ويُعاد ترقيمهم:\n  ${pulled.map((r) => `#${r.id} ${r.name} (${r.review_status}${r.print_batch_id ? '، دفعة ' + r.print_batch_id : ''})`).join('\n  ')}\n  ملاحظة: دفعة الطباعة القديمة عند المطبعة تبقى بأرقام TOS القديمة؛ أبلغ المطبعة بعدم طباعتهم منها.`);
 if (withCard.length) console.log(`\nسيُفرَّغ رقم البطاقة القديم لـ ${withCard.length} (يُصدر لهم رقم جديد بعد الانتقال).`);
 
+if (!moving.length) {
+  const latin = rows.filter((r) => tokens(r.name).length >= 2).length;
+  console.log(`\nتشخيص: في «${src.name_ar}» ${rows.length} مستفيدًا غير محذوف، منهم ${latin} باسم فيه حروف لاتينية.`);
+  console.log('عينة من الأسماء:', rows.slice(0, 8).map((r) => r.name).join(' | '));
+  const wanted = new Map(FOREIGN_NAMES.map((n) => [keyOf(n), n]));
+  const found = all('SELECT b.id, b.name, b.entity_id, b.deleted, b.review_status, e.name_ar FROM beneficiaries b JOIN entities e ON e.id = b.entity_id')
+    .filter((r) => wanted.has(keyOf(r.name)));
+  if (found.length) { console.log('\nوجدتُ الأسماء في جهات/حالات أخرى:'); for (const f of found) console.log(`  #${f.id} ${f.name} ← جهة «${f.name_ar}» (id ${f.entity_id})${f.deleted ? '، محذوف' : ''}`); console.log('  ← استخدم --from=رقم_الجهة الصحيحة.'); }
+  else console.log('لا يوجد أي من الأسماء في أي جهة بهذه الكتابة اللاتينية؛ ربما كتبت في النظام بالعربية أو بتهجئة مختلفة.');
+}
 const problems = [];
 if (!moving.length) problems.push('لا يوجد من ينقل.');
 if (blocked.length) problems.push('بعض المنقولين مسلَّمون.');
