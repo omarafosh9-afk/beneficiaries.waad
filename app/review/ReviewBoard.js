@@ -517,7 +517,7 @@ export default function ReviewBoard({ mode, user, entities: ENTITIES = [] }) {
         </div>
       </section>
 
-      {dialog?.kind === 'export' && <ExportDialog query={query} canViewCards={canViewCards} scopeLabel={data?.sequenceTrial?'عينة 40 موظفًا — التسلسل الجديد':data?.sequenceTrialAvailable?'القائمة العامة — التسلسل الأصلي، وليس ترتيب العينة':null} onClose={() => setDialog(null)} />}
+      {dialog?.kind === 'export' && <ExportDialog query={query} canViewCards={canViewCards} defaultCards={canViewCards && ['ready', 'forwarded', 'printed', 'reprint', 'delivered'].includes(tab)} scopeLabel={data?.sequenceTrial?'عينة 40 موظفًا — التسلسل الجديد':data?.sequenceTrialAvailable?'القائمة العامة — التسلسل الأصلي، وليس ترتيب العينة':null} onClose={() => setDialog(null)} />}
       {dialog?.kind === 'cards' && <CardNumberingDialog entityId={Number(entity)} entityName={(ENTITIES.find((x) => Number(x.id) === Number(entity)) || {}).name} onClose={() => setDialog(null)} onIssued={reload} />}
       {dialog?.kind === 'reprint' && (
         <Dialog title="تحويل إلى «تعديل بعد الطباعة»" onClose={() => setDialog(null)}>
