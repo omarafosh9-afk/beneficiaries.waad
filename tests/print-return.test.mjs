@@ -103,3 +103,15 @@ test('a forwarded card can be pulled to reprint: disappears from the printer bat
   const p=await R.previewPrintReturn(batchId,file([['رقم البطاقة','Printed','Pdate'],['JFZ2026100003','1','2026-12-20']]));
   assert.equal(p.counts.error,1);
 });
+test('reprint records can be returned to ready (correct) when they have photo and birth date',async()=>{
+  const db=await getDb();
+  const PR=await import('../lib/print-return.js');
+  await db.run("UPDATE beneficiaries SET review_status='reprint',photo_file=COALESCE(photo_file,'x.webp'),dob=COALESCE(dob,'1980') WHERE id=1");
+  await db.run("UPDATE beneficiaries SET review_status='reprint',photo_file=NULL WHERE id=2");
+  const pv=await PR.previewMarkReady({ids:[1,2]});
+  assert.deepEqual([pv.ready,pv.incomplete],[1,1]);
+  const r=await PR.markReady({ids:[1,2]},'tester');
+  assert.equal(r.ready,1);
+  assert.equal((await db.get('SELECT review_status s FROM beneficiaries WHERE id=1')).s,'correct');
+  assert.equal((await db.get('SELECT review_status s FROM beneficiaries WHERE id=2')).s,'reprint');
+});

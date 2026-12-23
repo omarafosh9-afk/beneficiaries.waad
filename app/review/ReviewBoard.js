@@ -9,7 +9,7 @@ import {
   records, membersLabel, cardsLabel,
 } from './ui';
 import {
-  previewApprovalAction, approveAction, previewMarkPrintedAction, markPrintedAction, previewMarkReprintAction, markReprintAction, returnAction, deleteAction, restoreAction,
+  previewApprovalAction, approveAction, previewMarkPrintedAction, markPrintedAction, previewMarkReprintAction, markReprintAction, previewMarkReadyAction, markReadyAction, returnAction, deleteAction, restoreAction,
   previewFixRelationsAction, fixRelationsAction,
 } from './actions';
 import EditDrawer from './EditDrawer';
@@ -204,6 +204,20 @@ export default function ReviewBoard({ mode, user, entities: ENTITIES = [] }) {
     setSel(new Set());
     setAllMatching(false);
     say(`تم تحويل ${records(r.result.reprint)} إلى «تعديل بعد الطباعة»`);
+    reload();
+  }
+  async function openReady() {
+    const r = await previewMarkReadyAction(target);
+    if (!r.ok) return say(r.error);
+    setDialog({ kind: 'ready', target, counts: r.counts });
+  }
+  async function doReady() {
+    const r = await markReadyAction(dialog.target);
+    setDialog(null);
+    if (!r.ok) return say(r.error);
+    setSel(new Set());
+    setAllMatching(false);
+    say(`أُعيد ${records(r.result.ready)} إلى «جاهز للترحيل»${r.result.incomplete ? ` — ${records(r.result.incomplete)} لنقص الصورة أو المواليد` : ''}`);
     reload();
   }
   async function openPrinted() {
@@ -408,6 +422,11 @@ export default function ReviewBoard({ mode, user, entities: ENTITIES = [] }) {
               <Icon name="pencil" size={14} />تحويل إلى تعديل بعد الطباعة {selCount === null ? '(كل المطابق)' : `(${selCount})`}
             </button>
           )}
+          {isTpa && tab === 'reprint' && (
+            <button type="button" className={btn.ghost} disabled={!allMatching && !sel.size} onClick={openReady}>
+              <Icon name="undo" size={14} />إعادة إلى جاهز للترحيل {selCount === null ? '(كل المطابق)' : `(${selCount})`}
+            </button>
+          )}
           {isTpa && (tab === 'forwarded' || tab === 'reprint') && (
             <button type="button" className={btn.primary} disabled={!allMatching && !sel.size} onClick={openPrinted}>
               <Icon name="check" strokeWidth={2.4} />تحويل إلى مطبوع {selCount === null ? '(كل المطابق)' : `(${selCount})`}
@@ -530,6 +549,18 @@ export default function ReviewBoard({ mode, user, entities: ENTITIES = [] }) {
           <p className="m-0 text-xs text-[#5B6475]">بعد التصحيح اطبعها عندكم ثم حوّلها إلى «مطبوع» بتاريخ الطباعة الجديد من تبويب «تعديل بعد الطباعة». يمكن التراجع من سجل العمليات.</p>
           <div className="flex flex-wrap gap-2">
             <button type="button" className={btn.primary} disabled={dialog.reason.trim().length < 3} onClick={doReprint}><Icon name="check" strokeWidth={2.4} />تأكيد التحويل</button>
+            <button type="button" className={btn.ghost} onClick={() => setDialog(null)}>إلغاء</button>
+          </div>
+        </Dialog>
+      )}
+      {dialog?.kind === 'ready' && (
+        <Dialog title="إعادة إلى «جاهز للترحيل»" onClose={() => setDialog(null)}>
+          <Count bg="#E7F6EC" fg="#126B33" label="ستصبح «صحيح» وتظهر في «ترحيل الجاهزين للمطبعة»" n={dialog.counts.ready} />
+          {!!dialog.counts.incomplete && <Count bg="#FEECEB" fg="#B42318" label="لن تتغير: تنقصها صورة أو مواليد" n={dialog.counts.incomplete} />}
+          {!!dialog.counts.other && <Count bg="#F2F4F7" fg="#344054" label="لن تتغير (ليست «تعديل بعد الطباعة»)" n={dialog.counts.other} />}
+          <p className="m-0 text-xs text-[#5B6475]">بعدها اضغط «ترحيل الجاهزين للمطبعة». يُسجَّل في سجل العمليات ويمكن التراجع عنه.</p>
+          <div className="flex flex-wrap gap-2">
+            <button type="button" className={btn.primary} disabled={!dialog.counts.ready} onClick={doReady}><Icon name="check" strokeWidth={2.4} />تأكيد</button>
             <button type="button" className={btn.ghost} onClick={() => setDialog(null)}>إلغاء</button>
           </div>
         </Dialog>

@@ -6,7 +6,7 @@ import { preparePhoto, writePhoto } from '../../lib/photos.js';
 import { onCloudflare } from '../../lib/db.js';
 import { withOperation } from '../../lib/operations.js';
 import { canViewCards,redactCards } from '../../lib/cards.js';
-import { previewMarkPrinted, markPrinted, previewMarkReprint, markReprint } from '../../lib/print-return.js';
+import { previewMarkPrinted, markPrinted, previewMarkReprint, markReprint, previewMarkReady, markReady } from '../../lib/print-return.js';
 import {
   searchFamilies, familyMembers, moveToFamily,
   approve, previewApproval, addBeneficiary, jobMergeInfo, setBenStatus, previewFixRelations, fixRelations, softDelete, restoreDeleted, editBeneficiary, getBeneficiary, returnForEdit, previewForward, forward,
@@ -216,5 +216,17 @@ export async function markReprintAction(target, reason) {
   return guard(['tpa'], async (u) => ({
     result: await op(u, 'reprint', (r) => `تحويل إلى «تعديل بعد الطباعة» (${r?.reprint ?? ''})`, opScope(u, target),
       () => markReprint(scopedTarget(u, target), reason, actorName(u))),
+  }));
+}
+
+// «تعديل بعد الطباعة» ← «صحيح»: يعود جاهزًا للترحيل إلى المطبعة.
+export async function previewMarkReadyAction(target) {
+  return guard(['tpa'], async (u) => ({ counts: await previewMarkReady(scopedTarget(u, target)) }));
+}
+
+export async function markReadyAction(target) {
+  return guard(['tpa'], async (u) => ({
+    result: await op(u, 'reprint', (r) => `إعادة إلى جاهز للترحيل (${r?.ready ?? ''})`, opScope(u, target),
+      () => markReady(scopedTarget(u, target), actorName(u))),
   }));
 }
