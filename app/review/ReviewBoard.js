@@ -153,10 +153,11 @@ export default function ReviewBoard({ mode, user, entities: ENTITIES = [] }) {
   const reload = () => setReloadKey((k) => k + 1);
 
   const rows = useMemo(() => (data ? (data.families ? data.families.flatMap((f) => f.members) : data.rows) : []), [data]);
-  // في فلتر خلط الجنس يُحدَّد أي سجل غير مرحَّل للتصحيح الجماعي؛ غير ذلك TPA تحدد الجاهز للترحيل فقط.
+  // في تبويبات مرحّل/مطبوع/تعديل بعد الطباعة يُحدَّد ما يطابق التبويب (للتحويل بينها)؛ غير ذلك يُحدَّد أي سجل غير مقفل
+  // (للاعتماد والتصحيح الجماعي، للجهة ولـ TPA).
   const canSelect = useCallback(
-    (m) => !m.deleted && (isTpa && ['forwarded', 'printed', 'reprint'].includes(tab) ? m.status === tab : isTpa && completeness !== 'gender' ? isReady(m) : !LOCKED.has(m.status)),
-    [isTpa, completeness, tab]
+    (m) => !m.deleted && (isTpa && ['forwarded', 'printed', 'reprint'].includes(tab) ? m.status === tab : !LOCKED.has(m.status) && m.status !== 'reprint'),
+    [isTpa, tab]
   );
   const selectable = rows.filter(canSelect);
   const allVisSel = selectable.length > 0 && selectable.every((m) => sel.has(m.id));
@@ -398,7 +399,7 @@ export default function ReviewBoard({ mode, user, entities: ENTITIES = [] }) {
           )}
           <button type="button" disabled={loading||!data||(!!sequenceTrial&&!data.sequenceTrial)} onClick={() => setDialog({ kind: 'export' })} className={btn.ghost}><Icon name="download" />{sequenceTrial?'تصدير العينة':'تصدير'}</button>
           {isTpa && Number(entity) > 1 && !sequenceTrial && <button type="button" onClick={() => setDialog({ kind: 'cards' })} className={btn.ghost}>ترقيم البطاقات</button>}
-          {completeness === 'gender' && !!data?.total && (
+          {(completeness === 'gender' ? !!data?.total : (sel.size > 0 || allMatching) && !['forwarded', 'printed', 'reprint'].includes(tab)) && (
             <button type="button" className={btn.warn} onClick={openFixRel}><Icon name="check" size={14} />تصحيح الصلة {selCount === null || !sel.size ? '(كل المطابق)' : `(${selCount})`}</button>
           )}
           <button type="button" className={btn.ghost} onClick={() => setAdding(true)}><Icon name="plus" />إضافة مستفيد</button>
@@ -412,7 +413,7 @@ export default function ReviewBoard({ mode, user, entities: ENTITIES = [] }) {
               <Icon name="check" strokeWidth={2.4} />تحويل إلى مطبوع {selCount === null ? '(كل المطابق)' : `(${selCount})`}
             </button>
           )}
-          {isTpa ? null : (
+          {!(isTpa && ['forwarded', 'printed', 'reprint'].includes(tab)) && (
             <button type="button" className={btn.primary} disabled={!allMatching && !sel.size} onClick={() => openApprove()}>
               <Icon name="check" strokeWidth={2.4} />اعتماد المحدد {selCount === null ? '(كل المطابق)' : `(${selCount})`}
             </button>
@@ -423,7 +424,7 @@ export default function ReviewBoard({ mode, user, entities: ENTITIES = [] }) {
           <div aria-live="polite" className="flex flex-wrap items-center gap-x-3 px-5 bg-[#F5F8FF] border-b border-[#DCE6FB] text-[#1E3A8A]">
             <span>
               {allMatching
-                ? `تم تحديد كل السجلات المطابقة للفلتر في جميع الصفحات${isTpa ? ' (يُرحَّل الجاهز منها فقط)' : ''}.`
+                ? `تم تحديد كل السجلات المطابقة للفلتر في جميع الصفحات.`
                 : `تم تحديد كل السجلات الظاهرة في هذه الصفحة: ${selectable.length}`}
             </span>
             {!allMatching && data?.totalPages > 1 && (
