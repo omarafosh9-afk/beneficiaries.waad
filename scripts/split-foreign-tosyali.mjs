@@ -4,7 +4,8 @@
 //            [--with-families] [--accept-fuzzy] [--apply]
 // ما يفعله: ينشئ الجهة (الرمز TOSYCO وبادئة البطاقة TOSYCO)، ينقل المطابقين بالاسم، يعيد تسلسلهم من 1،
 // ينقل صورهم إلى مجلد الجهة الجديدة، ويفرّغ أرقام بطاقاتهم القديمة (TOS...) لتُصدر من جديد بالبادئة الجديدة.
-// لا ينقل من رُحّل أو طُبع أو سُلّم. نسخ صلاحيات المطبعة من توسيالي إلى الجهة الجديدة.
+// المرحَّل أو المطبوع يُسحب إلى «تعديل بعد الطباعة» (لا تراه المطبعة في دفعاتها الجديدة) ويُعاد ترقيمه؛ المسلَّم لا يُنقل.
+// وتُنسخ صلاحيات المطبعة من توسيالي إلى الجهة الجديدة. دفعة الطباعة القديمة تبقى كما هي عند المطبعة (لقطة ثابتة).
 import { DatabaseSync } from 'node:sqlite';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -73,7 +74,8 @@ const famKeys = new Set(moving.map((r) => r.family_key));
 const split = rows.filter((r) => famKeys.has(r.family_key) && !moving.some((m) => m.id === r.id));
 if (has('with-families')) { moving = [...moving, ...split]; }
 const stillSplit = has('with-families') ? [] : split;
-const blocked = moving.filter((r) => r.print_batch_id != null || ['forwarded', 'printed', 'delivered'].includes(r.review_status));
+const blocked = moving.filter((r) => r.review_status === 'delivered');
+const pulled = moving.filter((r) => ['forwarded', 'printed'].includes(r.review_status));
 const withCard = moving.filter((r) => r.issued_card);
 
 console.log(`\nمطابق بالاسم: ${matched.length} من ${FOREIGN_NAMES.length}`);
@@ -82,12 +84,13 @@ if (fuzzy.length) { console.log('\nمطابقة احتمالية (لن تُنق�
 if (ambiguous.length) { console.log('\nاسم مكرر (لن يُنقل):'); for (const a of ambiguous) console.log(`  ! ${a.want}: ${a.rows.map((r) => '#' + r.id).join('، ')}`); }
 if (missing.length) console.log(`\nغير موجود في ${src.name_ar}: ${missing.join(' | ')}`);
 if (split.length) console.log(`\nأفراد من عائلات المنقولين لم يرد ذكرهم في الملف (${split.length}): ${split.map((r) => `#${r.id} ${r.name}`).join('، ')}${has('with-families') ? ' ← سيُنقلون معهم' : '\n  ← أضف --with-families لنقلهم أيضًا، أو عالجهم يدويًا.'}`);
-if (blocked.length) console.log(`\nمرحَّلون/مطبوعون لا يمكن نقلهم (${blocked.length}): ${blocked.map((r) => `#${r.id} ${r.name}`).join('، ')}`);
+if (blocked.length) console.log(`\nمسلَّمون لا يمكن نقلهم (${blocked.length}): ${blocked.map((r) => `#${r.id} ${r.name}`).join('، ')}`);
+if (pulled.length) console.log(`\nمرحَّلون/مطبوعون (${pulled.length}) سيُسحبون إلى «تعديل بعد الطباعة» ويُعاد ترقيمهم:\n  ${pulled.map((r) => `#${r.id} ${r.name} (${r.review_status}${r.print_batch_id ? '، دفعة ' + r.print_batch_id : ''})`).join('\n  ')}\n  ملاحظة: دفعة الطباعة القديمة عند المطبعة تبقى بأرقام TOS القديمة؛ أبلغ المطبعة بعدم طباعتهم منها.`);
 if (withCard.length) console.log(`\nسيُفرَّغ رقم البطاقة القديم لـ ${withCard.length} (يُصدر لهم رقم جديد بعد الانتقال).`);
 
 const problems = [];
 if (!moving.length) problems.push('لا يوجد من ينقل.');
-if (blocked.length) problems.push('بعض المنقولين مرحَّلون أو مطبوعون.');
+if (blocked.length) problems.push('بعض المنقولين مسلَّمون.');
 if (stillSplit.length) problems.push('عائلات ستنقسم بين الجهتين.');
 if (problems.length) {
   console.log(`\nلا يمكن التنفيذ: ${problems.join(' ')}`);
@@ -132,12 +135,18 @@ try {
   const ev = db.prepare('INSERT INTO beneficiary_events (beneficiary_id, action, field, old_value, new_value, reason, actor, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)');
   const upd = db.prepare(`UPDATE beneficiaries SET entity_id = ?, seq = ?, intake_batch = 1, list_serial = ?, issued_card = NULL,
     photo_file = ?, version = version + 1, updated_at = ? WHERE id = ?`);
+  const pull = db.prepare(`UPDATE beneficiaries SET review_status = 'reprint', review_note = ?, print_batch_id = NULL WHERE id = ?`);
+  const WHY = 'عزل الأجانب في شركة مستقلة: يُعاد ترقيمه ويُطبع محليًا';
   let i = 0;
   for (const r of moving) {
     i++;
     ev.run(r.id, 'edit', 'entity_id', String(src.id), String(newId), 'عزل الأجانب في شركة مستقلة', ACTOR, at);
     if (r.issued_card) ev.run(r.id, 'edit', 'issued_card', r.issued_card, '', 'إعادة الترقيم بعد النقل', ACTOR, at);
     upd.run(newId, base.m + i, base.l + i, r.photo_file, at, r.id);
+    if (['forwarded', 'printed'].includes(r.review_status)) {
+      pull.run(WHY, r.id);
+      ev.run(r.id, 'edit', 'review_status', r.review_status, 'reprint', WHY, ACTOR, at);
+    }
     if (r.photo_file) photoMoves.push(r.photo_file);
   }
   // عائلات الترقيم القديمة للمنقولين (إن وُجدت) تُحذف من توسيالي.
