@@ -21,6 +21,8 @@ test('foreigners are isolated into TOSYCO with their own numbering; Tosyali is u
   await db.run(ins,[t.id,'f1','KHAN MUZAFFAR KHAN ZAFAR KHAN','موظف أساسي','1994','k.webp','correct',2,'now']);
   await db.run(ins,[t.id,'f1','JUVERIA MAHIN SAUDAGAR','زوجة','2002',null,'forwarded',3,'now']);
   await db.run(ins,[t.id,'f2','Sener  Kanal','موظف أساسي','1978',null,'pending',4,'now']);
+  await db.run(ins,[t.id,'f9','MANSOOR UL HAQ','موظف أساسي','1994',null,'correct',5,'now']);
+  await db.run("UPDATE beneficiaries SET review_status='reprint',review_note='عزل لتوسيالي صلب' WHERE name='MANSOOR UL HAQ'");
   fs.mkdirSync(path.join(storage,'Tosyali'),{recursive:true});fs.writeFileSync(path.join(storage,'Tosyali','k.webp'),'x');
   const pre=await C.previewCards(t.id);await C.issueCards(t.id,pre.token,'tester'); // كلهم رُقّموا TOS...
   const before=await db.all("SELECT id,issued_card FROM beneficiaries WHERE name LIKE 'KHAN%'");
@@ -38,7 +40,7 @@ test('foreigners are isolated into TOSYCO with their own numbering; Tosyali is u
   assert.ok(moved.every(m=>m.issued_card===null));
   assert.equal((await db.get("SELECT review_status s FROM beneficiaries WHERE name LIKE 'JUVERIA%'")).s,'reprint'); // المرحَّل سُحب
   assert.equal((await db.get("SELECT review_status s FROM beneficiaries WHERE name LIKE 'KHAN%'")).s,'correct');
-  assert.equal((await db.get("SELECT COUNT(*) n FROM beneficiaries WHERE entity_id=?",[t.id])).n,1);
+  assert.equal((await db.get("SELECT COUNT(*) n FROM beneficiaries WHERE entity_id=?",[t.id])).n,2);
   assert.ok(fs.existsSync(path.join(storage,'TOSYCO','k.webp'))&&!fs.existsSync(path.join(storage,'Tosyali','k.webp')));
   assert.equal((await db.get('SELECT number FROM company_numbers WHERE entity_id=?',[e.id])).number,3); // 1 جليانة و2 الجمارك و5 توسيالي ← أول رقم حر 3
 
@@ -47,6 +49,10 @@ test('foreigners are isolated into TOSYCO with their own numbering; Tosyali is u
   assert.deepEqual([p.prefix,p.people,p.issues.length],['TOSYCO',3,0]);
   assert.ok(p.sample.every(x=>/^TOSYCO20263/.test(x.card)),JSON.stringify(p.sample));
   await C.issueCards(e.id,p.token,'tester');
-  assert.equal((await db.get("SELECT COUNT(*) n FROM beneficiaries WHERE issued_card LIKE 'TOS2026%' AND entity_id=?",[t.id])).n,1);
+  assert.equal((await db.get("SELECT COUNT(*) n FROM beneficiaries WHERE issued_card LIKE 'TOS2026%' AND entity_id=?",[t.id])).n,2);
   r=run('--apply');assert.notEqual(r.status,0); // لا شيء يُنقل في المرة الثانية
+  r=run('--include-reprint');assert.match(r.stdout,/MANSOOR UL HAQ/);
+  r=run('--include-reprint','--apply');assert.equal(r.status,0,r.stdout+r.stderr);
+  const m=await db.get("SELECT entity_id e,review_status s,seq FROM beneficiaries WHERE name='MANSOOR UL HAQ'");
+  assert.deepEqual([m.e,m.s,m.seq],[e.id,'reprint',4]);
 });

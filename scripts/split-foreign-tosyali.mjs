@@ -1,7 +1,7 @@
 // يعزل الموظفين الأجانب (ملف «اجانب.xlsx») من توسيالي صلب إلى شركة مستقلة «توسيالي صلب أجانب» برمز TOSYCO.
 // بدون --apply يعرض الخطة فقط ولا يغيّر شيئًا. مع --apply: نسخة احتياطية ثم النقل في معاملة واحدة.
 // الاستخدام: node scripts/split-foreign-tosyali.mjs --db /data/app.db --storage /storage [--from=ID] [--company=N]
-//            [--with-families] [--accept-fuzzy] [--apply]
+//            [--with-families] [--accept-fuzzy] [--include-reprint] [--apply]
 // ما يفعله: ينشئ الجهة (الرمز TOSYCO وبادئة البطاقة TOSYCO)، ينقل المطابقين بالاسم، يعيد تسلسلهم من 1،
 // ينقل صورهم إلى مجلد الجهة الجديدة، ويفرّغ أرقام بطاقاتهم القديمة (TOS...) لتُصدر من جديد بالبادئة الجديدة.
 // المرحَّل أو المطبوع يُسحب إلى «تعديل بعد الطباعة» (لا تراه المطبعة في دفعاتها الجديدة) ويُعاد ترقيمه؛ المسلَّم لا يُنقل.
@@ -70,6 +70,14 @@ for (const n of FOREIGN_NAMES) {
 if (has('accept-fuzzy')) matched.push(...fuzzy.splice(0));
 
 let moving = matched.map((m) => m.row);
+// --include-reprint: يلتقط من سُحبوا يدويًا إلى «تعديل بعد الطباعة» بسبب فيه «عزل» (حتى لو اختلف اسمهم عن الملف).
+const manual = has('include-reprint')
+  ? rows.filter((r) => r.review_status === 'reprint' && /عزل/.test(r.review_note || '') && !moving.some((m) => m.id === r.id)) : [];
+if (manual.length) {
+  console.log(`\nمسحوبون يدويًا بسبب «عزل» (${manual.length}) سيُنقلون أيضًا:`);
+  for (const r of manual) console.log(`  + #${r.id} ${r.name} · ${r.relation} · ${r.issued_card || 'بلا رقم'} · «${r.review_note}»`);
+  moving = [...moving, ...manual];
+}
 const famKeys = new Set(moving.map((r) => r.family_key));
 const split = rows.filter((r) => famKeys.has(r.family_key) && !moving.some((m) => m.id === r.id));
 if (has('with-families')) { moving = [...moving, ...split]; }
