@@ -49,7 +49,7 @@ export function HandoffDialog({entityId,onClose,onComplete}){
       setBatch(result.batch);onComplete(result.batch);
     }catch(e){setError(e.message);}finally{setBusy(false);}
   }
-  if(exporting)return <ExportDialog query={`printBatch=${batch.id}&entity=${batch.entityId}&sort=card&grouped=0`} canViewCards defaultCards scopeLabel={`دفعة الطباعة ${batch.id} · ${batch.entity} · ${batch.count} مستفيدًا`} onClose={()=>setExporting(false)} />;
+  if(exporting)return <ExportDialog total={batch.count} query={`printBatch=${batch.id}&entity=${batch.entityId}&sort=card&grouped=0`} canViewCards defaultCards scopeLabel={`دفعة الطباعة ${batch.id} · ${batch.entity} · ${batch.count} مستفيدًا`} onClose={()=>setExporting(false)} />;
   return <Dialog title={batch?`تم ترحيل دفعة ${batch.id} للمطبعة`:'معاينة ترحيل الجاهزين للمطبعة'} panelWidth={1180} onClose={onClose} sticky={busy}>
     {!preview&&!error&&<p role="status">جارٍ تجهيز البيانات والتحقق من الصور…</p>}
     {error&&<p role="alert" className="text-[#B42318]">{error}</p>}
@@ -83,6 +83,6 @@ export default function PrintWorkspace({batches,initialBatch=null}){
     {error&&<p role="alert" className="text-[#B42318]">{error}</p>}
     {selected&&!batch&&!error&&<p role="status">جارٍ تحميل الدفعة…</p>}
     {batch&&<><div className="flex flex-wrap justify-between gap-3"><p className="m-0">دفعة {batch.id} · {batch.entity} · {batch.count} مستفيدًا</p><button className={btn.primary} disabled={!batch.count} onClick={()=>setExporting(true)}>تصدير Excel والصور</button></div><PrintReturn key={`r${batch.id}`} batchId={batch.id}/><PrintDataTable key={batch.id} rows={batch.rows}/><p className="m-0 text-sm text-[#5B6475]">فك ضغط الحزمة وضع Excel بجانب مجلد photos، ثم افتح الملف في برنامج الطباعة واستخدم رقم البطاقة ومسار الصورة. لا تُسجّل الدفعة كمطبوعة بمجرد تنزيلها.</p></>}
-    {exporting&&batch&&<ExportDialog query={`printBatch=${batch.id}&entity=${batch.entity_id}&sort=card&grouped=0`} canViewCards defaultCards scopeLabel={`دفعة ${batch.id} · ${batch.entity} · ${batch.count} مستفيدًا`} onClose={()=>setExporting(false)}/>}
+    {exporting&&batch&&<ExportDialog total={batch.count} query={`printBatch=${batch.id}&entity=${batch.entity_id}&sort=card&grouped=0`} canViewCards defaultCards scopeLabel={`دفعة ${batch.id} · ${batch.entity} · ${batch.count} مستفيدًا`} onClose={()=>setExporting(false)}/>}
   </section>;
 }

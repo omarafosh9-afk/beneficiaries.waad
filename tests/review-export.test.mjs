@@ -101,3 +101,12 @@ test('previous sequence checkbox controls workbook and photo index without chang
     assert.equal(index.includes('1234'),includePreviousSequence===true);
   }
 });
+test('large batches export in parts of 1000 rows in the same order',async()=>{
+  const {sliceRows}=await import('../lib/review-export.js');
+  const rows=Array.from({length:2500},(_,i)=>({id:i+1}));
+  assert.equal(sliceRows(rows,0).length,2500);
+  assert.deepEqual([sliceRows(rows,1).length,sliceRows(rows,2).length,sliceRows(rows,3).length],[1000,1000,500]);
+  assert.equal(sliceRows(rows,3)[0].id,2001);
+  assert.throws(()=>sliceRows(rows,4),/غير موجود/);
+  assert.throws(()=>sliceRows(rows,-1),/غير صالح/);
+});
