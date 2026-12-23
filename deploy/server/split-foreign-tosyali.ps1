@@ -1,6 +1,7 @@
 # عزل الأجانب في شركة «توسيالي صلب أجانب» (TOSYCO). بدون -Apply يعرض الخطة فقط.
 # التجربة:  powershell -ExecutionPolicy Bypass -File deploy\server\split-foreign-tosyali.ps1
 # التنفيذ:  powershell -ExecutionPolicy Bypass -File deploy\server\split-foreign-tosyali.ps1 -Apply
+# استعادة تسلسل وأرقام من نُقلوا سابقًا:  -Extra '--restore-numbers'  (تجربة) ثم مع -Apply
 # خيارات إضافية: -Extra '--with-families --company=4 --accept-fuzzy'
 param([string]$Server='root@102.203.201.227',[switch]$Apply,[string]$Extra='')
 $ErrorActionPreference='Stop'

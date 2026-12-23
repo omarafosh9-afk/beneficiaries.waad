@@ -36,24 +36,39 @@ test('foreigners are isolated into TOSYCO with their own numbering; Tosyali is u
   const e=await db.get("SELECT id,card_prefix,name_ar FROM entities WHERE code='TOSYCO'");
   assert.deepEqual([e.card_prefix,e.name_ar],['TOSYCO','توسيالي صلب أجانب']);
   const moved=await db.all('SELECT name,seq,list_serial,issued_card,entity_id FROM beneficiaries WHERE entity_id=? ORDER BY seq',[e.id]);
-  assert.equal(moved.length,3);assert.deepEqual(moved.map(m=>m.seq),[1,2,3]);
-  assert.ok(moved.every(m=>m.issued_card===null));
+  assert.equal(moved.length,3);
+  assert.deepEqual(moved.map(m=>m.seq),[2,3,4],'نفس تسلسلهم السابق وليس من 1');
+  assert.ok(moved.every(m=>/^TOSYCO2026500/.test(m.issued_card)),JSON.stringify(moved)); // نفس الرقم، البادئة فقط
+  assert.equal(moved.find(m=>/KHAN/.test(m.name)).issued_card,before[0].issued_card.replace(/^TOS/,'TOSYCO'));
+  assert.equal((await db.get('SELECT COUNT(*) n FROM card_families WHERE entity_id=?',[e.id])).n,2); // عائلتا f1 وf2 انتقلتا
   assert.equal((await db.get("SELECT review_status s FROM beneficiaries WHERE name LIKE 'JUVERIA%'")).s,'reprint'); // المرحَّل سُحب
   assert.equal((await db.get("SELECT review_status s FROM beneficiaries WHERE name LIKE 'KHAN%'")).s,'correct');
   assert.equal((await db.get("SELECT COUNT(*) n FROM beneficiaries WHERE entity_id=?",[t.id])).n,2);
   assert.ok(fs.existsSync(path.join(storage,'TOSYCO','k.webp'))&&!fs.existsSync(path.join(storage,'Tosyali','k.webp')));
-  assert.equal((await db.get('SELECT number FROM company_numbers WHERE entity_id=?',[e.id])).number,3); // 1 جليانة و2 الجمارك و5 توسيالي ← أول رقم حر 3
+  assert.equal((await db.get('SELECT number FROM company_numbers WHERE entity_id=?',[e.id])).number,3);
 
   const {loadEntities}=await import('../lib/entities.js');await loadEntities(db);
   const p=await C.previewCards(e.id);
-  assert.deepEqual([p.prefix,p.people,p.issues.length],['TOSYCO',3,0]);
-  assert.ok(p.sample.every(x=>/^TOSYCO20263/.test(x.card)),JSON.stringify(p.sample));
-  await C.issueCards(e.id,p.token,'tester');
-  assert.equal((await db.get("SELECT COUNT(*) n FROM beneficiaries WHERE issued_card LIKE 'TOS2026%' AND entity_id=?",[t.id])).n,2);
+  assert.deepEqual([p.prefix,p.people,p.issues.length,p.alreadyIssued],['TOSYCO',0,0,3]); // لا حاجة لإعادة ترقيمهم
+  // عائلة جديدة في الجهة الجديدة تأخذ رقم الشركة الجديد وعدّادًا بعد المنقول
+  await db.run('INSERT INTO beneficiaries(entity_id,family_key,name,relation,dob,photo_file,review_status,seq,updated_at) VALUES(?,?,?,?,?,?,?,?,?)',[e.id,'n1','NEW PERSON','موظف أساسي','1990','z.webp','correct',900,'now']);
+  const p2=await C.previewCards(e.id);await C.issueCards(e.id,p2.token,'tester');
+  const fresh=(await db.get("SELECT issued_card c FROM beneficiaries WHERE name='NEW PERSON'")).c;
+  assert.match(fresh,/^TOSYCO20263\d{5}$/);
+  assert.ok(Number(fresh.slice(-5))>Number(moved[0].issued_card.slice(-5)),fresh);
   r=run('--apply');assert.notEqual(r.status,0); // لا شيء يُنقل في المرة الثانية
   r=run('--ids=999');assert.match(r.stdout,/#999 ليس في/);
   r=run('--include-reprint');assert.match(r.stdout,/MANSOOR UL HAQ/);
   r=run('--include-reprint','--apply');assert.equal(r.status,0,r.stdout+r.stderr);
-  const m=await db.get("SELECT entity_id e,review_status s,seq FROM beneficiaries WHERE name='MANSOOR UL HAQ'");
-  assert.deepEqual([m.e,m.s,m.seq],[e.id,'reprint',4]);
+  const m=await db.get("SELECT entity_id e,review_status s,seq,issued_card c FROM beneficiaries WHERE name='MANSOOR UL HAQ'");
+  assert.deepEqual([m.e,m.s,m.seq],[e.id,'reprint',5]);assert.match(m.c,/^TOSYCO2026500/);
+
+  // استعادة من نُقلوا سابقًا بتسلسل جديد وبلا أرقام
+  await db.run('UPDATE beneficiaries SET seq=seq+100,issued_card=NULL WHERE entity_id=? AND name<>?',[e.id,'NEW PERSON']);
+  await db.run('DELETE FROM card_families WHERE entity_id=? AND family_key IN (?,?)',[e.id,'f1','f2']);
+  r=run('--restore-numbers');assert.equal(r.status,0,r.stderr);assert.match(r.stdout,/لهم أصل في النسخة: 4/);
+  r=run('--restore-numbers','--apply');assert.equal(r.status,0,r.stdout+r.stderr);
+  const back=await db.get("SELECT seq,issued_card c FROM beneficiaries WHERE name LIKE 'KHAN%'");
+  assert.deepEqual([back.seq,back.c],[2,before[0].issued_card.replace(/^TOS/,'TOSYCO')]);
+  assert.equal((await db.get('SELECT COUNT(*) n FROM card_families WHERE entity_id=?',[e.id])).n,4); // f1 وf2 المستعادتان + f9 + n1
 });

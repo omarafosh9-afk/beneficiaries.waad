@@ -1,10 +1,11 @@
 // يعزل الموظفين الأجانب (ملف «اجانب.xlsx») من توسيالي صلب إلى شركة مستقلة «توسيالي صلب أجانب» برمز TOSYCO.
 // بدون --apply يعرض الخطة فقط ولا يغيّر شيئًا. مع --apply: نسخة احتياطية ثم النقل في معاملة واحدة.
 // الاستخدام: node scripts/split-foreign-tosyali.mjs --db /data/app.db --storage /storage [--from=ID] [--company=N]
-//            [--with-families] [--accept-fuzzy] [--include-reprint] [--ids=1,2] [--apply]
-// ما يفعله: ينشئ الجهة (الرمز TOSYCO وبادئة البطاقة TOSYCO)، ينقل المطابقين بالاسم، يعيد تسلسلهم من 1،
-// ينقل صورهم إلى مجلد الجهة الجديدة، ويفرّغ أرقام بطاقاتهم القديمة (TOS...) لتُصدر من جديد بالبادئة الجديدة.
-// المرحَّل أو المطبوع يُسحب إلى «تعديل بعد الطباعة» (لا تراه المطبعة في دفعاتها الجديدة) ويُعاد ترقيمه؛ المسلَّم لا يُنقل.
+//            [--with-families] [--accept-fuzzy] [--include-reprint] [--ids=1,2] [--restore-numbers] [--apply]
+// ما يفعله: ينشئ الجهة (الرمز TOSYCO وبادئة البطاقة TOSYCO) وينقل إليها المطابقين **بتسلسلهم ودفعتهم كما كانت**،
+// ويحتفظ برقم البطاقة نفسه مع تبديل البادئة فقط (TOSY2026400127 ← TOSYCO2026400127)، وينقل عائلات الترقيم وصورهم.
+// المرحَّل أو المطبوع يُسحب إلى «تعديل بعد الطباعة» (لا تراه المطبعة في دفعاتها الجديدة)؛ المسلَّم لا يُنقل.
+// --restore-numbers: لمن نُقلوا سابقًا بتسلسل جديد؛ يعيد تسلسلهم وأرقامهم من أقدم نسخة احتياطية (أو --restore-from=ملف).
 // وتُنسخ صلاحيات المطبعة من توسيالي إلى الجهة الجديدة. دفعة الطباعة القديمة تبقى كما هي عند المطبعة (لقطة ثابتة).
 import { DatabaseSync } from 'node:sqlite';
 import fs from 'node:fs';
@@ -54,7 +55,66 @@ const src = cands[0];
 console.log(`المصدر: ${src.name_ar} (id ${src.id}، رمز ${src.code}، بادئة ${src.card_prefix})`);
 console.log(existing ? `الجهة الجديدة موجودة: ${existing.name_ar} (id ${existing.id})` : `ستُنشأ جهة: ${NEW.name} · الرمز ${NEW.code} · البادئة ${NEW.prefix}`);
 
+const swap = (card) => (card && card.toUpperCase().startsWith(src.card_prefix.toUpperCase()) ? NEW.prefix + card.slice(src.card_prefix.length) : card);
+const counterOf = (base) => { const m = /(\d{5})$/.exec(String(base)); return m ? 100000 + Number(m[1]) : 0; };
+function fixSearchKey(key, oldCard, newCard) {
+  const o = String(oldCard || '').toLowerCase(), n = String(newCard || '').toLowerCase();
+  if (!n) return key;
+  const k = String(key || '');
+  if (o && k.includes(o)) return k.split(o).join(n);
+  return k.includes(n) ? k : `${k} ${n}`.trim();
+}
+// يرفع عدّاد الجهة الجديدة فوق أكبر رقم عائلة منقول، فلا تُمنح أرقام متقاربة لعائلات جديدة قبل المنقولة.
+function setNextNumber(entityId) {
+  const max = all('SELECT card_base FROM card_families WHERE entity_id = ?', [entityId]).reduce((m, r) => Math.max(m, counterOf(r.card_base)), 100000);
+  db.prepare('INSERT OR IGNORE INTO card_numbering_state(entity_id) VALUES (?)').run(entityId);
+  db.prepare('UPDATE card_numbering_state SET next_number = MAX(next_number, ?) WHERE entity_id = ?').run(Math.min(max + 1, 199999), entityId);
+  return Math.min(max + 1, 199999);
+}
+const ACTOR_R = 'عزل الأجانب';
+if (has('restore-numbers')) {
+  if (!existing) throw new Error('الجهة الجديدة غير موجودة بعد.');
+  const dir = path.dirname(path.resolve(dbFile));
+  const bk = arg('restore-from') || fs.readdirSync(dir).filter((f) => /^app\.before-foreign-split-.*\.db$/.test(f)).map((f) => path.join(dir, f)).sort((x, y) => fs.statSync(x).mtimeMs - fs.statSync(y).mtimeMs)[0];
+  if (!bk || !fs.existsSync(bk)) throw new Error('لم أجد نسخة احتياطية قديمة؛ حدد --restore-from=المسار.');
+  console.log(`\nأستعيد من النسخة: ${bk}`);
+  const old = new DatabaseSync(bk, { readOnly: true });
+  const cur = all('SELECT * FROM beneficiaries WHERE entity_id = ? AND deleted = 0', [existing.id]);
+  const was = new Map(old.prepare('SELECT * FROM beneficiaries WHERE entity_id = ?').all(src.id).map((r) => [r.id, r]));
+  const plan = cur.filter((r) => was.has(r.id));
+  console.log(`في «${existing.name_ar}» ${cur.length} مستفيدًا؛ لهم أصل في النسخة: ${plan.length}`);
+  for (const r of plan) { const w = was.get(r.id); console.log(`  #${r.id} ${r.name}: تسلسل ${r.seq} ← ${w.seq} · دفعة ${w.intake_batch}/${w.list_serial} · ${w.issued_card ? w.issued_card + ' ← ' + swap(w.issued_card) : 'بلا رقم'}`); }
+  const fams = new Set(plan.map((r) => was.get(r.id).family_key));
+  const oldFams = old.prepare('SELECT * FROM card_families WHERE entity_id = ?').all(src.id).filter((f) => fams.has(f.family_key));
+  console.log(`عائلات ترقيم للاستعادة: ${oldFams.length}`);
+  if (!apply) { console.log('\nتجربة فقط؛ أضف --apply للتنفيذ.'); process.exit(0); }
+  const dir0 = dir, stamp0 = new Date().toISOString().replace(/\D/g, '').slice(0, 14) + '-' + process.pid;
+  const b0 = path.join(dir0, `app.before-restore-numbers-${stamp0}.db`);
+  db.exec(`VACUUM INTO '${b0.replace(/'/g, "''")}'`);
+  console.log(`نسخة احتياطية: ${b0}`);
+  const at0 = new Date().toISOString();
+  const ev0 = db.prepare('INSERT INTO beneficiary_events (beneficiary_id, action, field, old_value, new_value, reason, actor, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)');
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    const clear = db.prepare('UPDATE beneficiaries SET list_serial = NULL WHERE id = ?');
+    for (const r of plan) clear.run(r.id); // لتفادي تعارض الفهرس الفريد أثناء التبديل
+    const up = db.prepare('UPDATE beneficiaries SET seq = ?, intake_batch = ?, list_serial = ?, issued_card = ?, search_key = ?, version = version + 1, updated_at = ? WHERE id = ?');
+    for (const r of plan) {
+      const w = was.get(r.id), card = swap(w.issued_card) || null;
+      up.run(w.seq, w.intake_batch, w.list_serial, card, fixSearchKey(r.search_key, w.issued_card, card), at0, r.id);
+      ev0.run(r.id, 'edit', 'seq', String(r.seq ?? ''), String(w.seq ?? ''), 'استعادة التسلسل الأصلي بعد العزل', ACTOR_R, at0);
+      if (card) ev0.run(r.id, 'edit', 'issued_card', r.issued_card || '', card, 'استعادة الرقم نفسه بالبادئة الجديدة', ACTOR_R, at0);
+    }
+    const insF = db.prepare('INSERT OR IGNORE INTO card_families(entity_id, family_key, principal_id, card_base) VALUES (?, ?, ?, ?)');
+    for (const f of oldFams) insF.run(existing.id, f.family_key, f.principal_id, swap(f.card_base));
+    console.log(`عدّاد الترقيم التالي للجهة: ${setNextNumber(existing.id)}`);
+    db.exec('COMMIT');
+  } catch (e) { db.exec('ROLLBACK'); throw e; }
+  console.log(`تمت استعادة ${plan.length} مستفيدًا. أعد تشغيل التطبيق.`);
+  process.exit(0);
+}
 const rows = all('SELECT * FROM beneficiaries WHERE entity_id = ? AND deleted = 0', [src.id]);
+
 const byKey = new Map();
 for (const r of rows) { const k = keyOf(r.name); if (!k) continue; (byKey.get(k) || byKey.set(k, []).get(k)).push(r); }
 
@@ -101,7 +161,7 @@ if (missing.length) console.log(`\nغير موجود في ${src.name_ar}: ${miss
 if (split.length) console.log(`\nأفراد من عائلات المنقولين لم يرد ذكرهم في الملف (${split.length}): ${split.map((r) => `#${r.id} ${r.name}`).join('، ')}${has('with-families') ? ' ← سيُنقلون معهم' : '\n  ← أضف --with-families لنقلهم أيضًا، أو عالجهم يدويًا.'}`);
 if (blocked.length) console.log(`\nمسلَّمون لا يمكن نقلهم (${blocked.length}): ${blocked.map((r) => `#${r.id} ${r.name}`).join('، ')}`);
 if (pulled.length) console.log(`\nمرحَّلون/مطبوعون (${pulled.length}) سيُسحبون إلى «تعديل بعد الطباعة» ويُعاد ترقيمهم:\n  ${pulled.map((r) => `#${r.id} ${r.name} (${r.review_status}${r.print_batch_id ? '، دفعة ' + r.print_batch_id : ''})`).join('\n  ')}\n  ملاحظة: دفعة الطباعة القديمة عند المطبعة تبقى بأرقام TOS القديمة؛ أبلغ المطبعة بعدم طباعتهم منها.`);
-if (withCard.length) console.log(`\nسيُفرَّغ رقم البطاقة القديم لـ ${withCard.length} (يُصدر لهم رقم جديد بعد الانتقال).`);
+if (withCard.length) console.log(`\nسيحتفظ ${withCard.length} بنفس رقم البطاقة والتسلسل، مع تبديل البادئة ${src.card_prefix} ← ${NEW.prefix}، مثلًا ${withCard[0].issued_card} ← ${swap(withCard[0].issued_card)}.`);
 
 if (missing.length) {
   // لكل اسم غير موجود: أقرب الأسماء المشابهة (كلمة مشتركة من 4 أحرف فأكثر) في كل الجهات، لمعرفة أين هو أو كيف كُتب.
@@ -169,28 +229,28 @@ try {
   // الترتيب: كما في الملف (الموظف قبل أفراد أسرته)، ثم الباقي بترتيب id.
   const order = new Map(FOREIGN_NAMES.map((n, i) => [keyOf(n), i]));
   moving.sort((a, b) => (order.get(keyOf(a.name)) ?? 999) - (order.get(keyOf(b.name)) ?? 999) || a.id - b.id);
-  const base = get('SELECT COALESCE(MAX(seq), 0) m, COALESCE(MAX(list_serial), 0) l FROM beneficiaries WHERE entity_id = ? AND deleted = 0', [newId]);
   const ev = db.prepare('INSERT INTO beneficiary_events (beneficiary_id, action, field, old_value, new_value, reason, actor, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)');
-  const upd = db.prepare(`UPDATE beneficiaries SET entity_id = ?, seq = ?, intake_batch = 1, list_serial = ?, issued_card = NULL,
-    photo_file = ?, version = version + 1, updated_at = ? WHERE id = ?`);
+  const upd = db.prepare('UPDATE beneficiaries SET entity_id = ?, issued_card = ?, search_key = ?, version = version + 1, updated_at = ? WHERE id = ?');
   const pull = db.prepare(`UPDATE beneficiaries SET review_status = 'reprint', review_note = ?, print_batch_id = NULL WHERE id = ?`);
   const WHY = 'عزل الأجانب في شركة مستقلة: يُعاد ترقيمه ويُطبع محليًا';
-  let i = 0;
   for (const r of moving) {
-    i++;
+    const card = swap(r.issued_card) || null;
     ev.run(r.id, 'edit', 'entity_id', String(src.id), String(newId), 'عزل الأجانب في شركة مستقلة', ACTOR, at);
-    if (r.issued_card) ev.run(r.id, 'edit', 'issued_card', r.issued_card, '', 'إعادة الترقيم بعد النقل', ACTOR, at);
-    upd.run(newId, base.m + i, base.l + i, r.photo_file, at, r.id);
+    if (r.issued_card) ev.run(r.id, 'edit', 'issued_card', r.issued_card, card, 'تبديل بادئة البطاقة بعد النقل', ACTOR, at);
+    upd.run(newId, card, fixSearchKey(r.search_key, r.issued_card, card), at, r.id);
     if (['forwarded', 'printed'].includes(r.review_status)) {
       pull.run(WHY, r.id);
       ev.run(r.id, 'edit', 'review_status', r.review_status, 'reprint', WHY, ACTOR, at);
     }
     if (r.photo_file) photoMoves.push(r.photo_file);
   }
-  // عائلات الترقيم القديمة للمنقولين (إن وُجدت) تُحذف من توسيالي.
-  const delFam = db.prepare('DELETE FROM card_families WHERE entity_id = ? AND family_key = ?');
-  for (const k of famKeys) if (!get('SELECT 1 FROM beneficiaries WHERE entity_id = ? AND family_key = ? AND deleted = 0', [src.id, k])) delFam.run(src.id, k);
-  // مفاتيح البحث لا تحوي الجهة، فلا حاجة لتحديثها.
+  // عائلات الترقيم: تنتقل مع أصحابها (يُبدَّل أساس الرقم بالبادئة الجديدة) إن انتقلت كل أفراد العائلة.
+  const mvFam = db.prepare('UPDATE card_families SET entity_id = ?, card_base = ? WHERE entity_id = ? AND family_key = ?');
+  for (const k of famKeys) {
+    const f = get('SELECT card_base FROM card_families WHERE entity_id = ? AND family_key = ?', [src.id, k]);
+    if (f && !get('SELECT 1 FROM beneficiaries WHERE entity_id = ? AND family_key = ? AND deleted = 0', [src.id, k])) mvFam.run(newId, swap(f.card_base), src.id, k);
+  }
+  console.log(`عدّاد الترقيم التالي للجهة الجديدة: ${setNextNumber(newId)}`);
   db.exec('COMMIT');
 } catch (e) { db.exec('ROLLBACK'); throw e; }
 
