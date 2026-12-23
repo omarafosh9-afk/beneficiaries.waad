@@ -7,7 +7,7 @@ import { uploadPath, UPLOAD_DIR, MAX_UPLOAD } from '../../../../lib/photo-import
 
 export async function POST(request) {
   try {
-    await requireUser(['tpa']);
+    await requireUser(['tpa', 'printer']);
     const { searchParams } = new URL(request.url);
     const file = uploadPath(searchParams.get('id'));
     const offset = Number(searchParams.get('offset'));

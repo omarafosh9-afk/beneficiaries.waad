@@ -8,7 +8,7 @@ const CHUNK = 8 * 1024 * 1024;
 const input = 'h-10 px-3 border border-[#D5DCE6] rounded-[10px] bg-white';
 const fmt = (n) => Number(n || 0).toLocaleString('en');
 
-export default function PhotoImport({ targets }) {
+export default function PhotoImport({ targets, canReplace = true }) {
   const [entityId, setEntityId] = useState(targets[0]?.id || '');
   const entity = targets.find((t) => t.id === Number(entityId));
   const [mode, setMode] = useState('batch');
@@ -125,10 +125,11 @@ export default function PhotoImport({ targets }) {
           <label htmlFor="zip" className={`${btn.ghost} cursor-pointer`}><Icon name="upload" size={16} />{file ? 'تغيير الملف' : 'اختيار الملف المضغوط'}</label>
           {file && <span className="text-[13px]">{file.name} · {(file.size / 1024 / 1024).toFixed(1)} ميغابايت</span>}
         </div>
-        <label className="flex items-center gap-2 text-[13px] font-medium">
+        {canReplace && <label className="flex items-center gap-2 text-[13px] font-medium">
           <input type="checkbox" checked={replace} onChange={(e) => setReplace(e.target.checked)} disabled={busy} className="w-[18px] h-[18px] accent-[#1D4ED8]" />
           استبدال الصور الموجودة (بدونه تُضاف الصور لمن ليس لديه صورة فقط)
-        </label>
+        </label>}
+        {!canReplace && <p className="m-0 text-[13px] text-[#5B6475]">تُضاف الصور لمن ليس لديه صورة فقط؛ لا تُستبدل صور موجودة.</p>}
         <p className="m-0 text-[13px] text-[#5B6475]">اسم كل صورة يبدأ برقمها، مثل <span dir="ltr">15.jpg</span> أو <span dir="ltr">0015 - محمد.jpg</span>. الأنواع: JPG وPNG وWebP.</p>
         {error && <p role="alert" className="m-0 text-[#B42318] font-semibold">{error}</p>}
         <div>

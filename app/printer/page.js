@@ -5,6 +5,7 @@ import AppHeader from '../components/AppHeader';
 import PhotoImport from './PhotoImport';
 import PrintWorkspace from './PrintWorkspace';
 import {listBatches} from '../../lib/beneficiaries.js';
+import {printerEntityIds} from '../../lib/printer-access.js';
 
 export const metadata = { title: 'المطبعة ودفعات الطباعة' };
 
@@ -19,7 +20,7 @@ export default async function PrinterPage({searchParams}) {
         <AppHeader user={user} active="/printer" title="المطبعة ودفعات الطباعة"
           subtitle="عرض الدفعات المرسلة وتصدير بياناتها وصورها لبرنامج الطباعة" />
         <PrintWorkspace batches={await listBatches(200,user)} initialBatch={params.batch||null}/>
-        {user.role==='tpa'&&<PhotoImport targets={await importTargets()} />}
+        <PhotoImport targets={await importTargets(user.role==='printer'?await printerEntityIds(user):null)} canReplace={user.role==='tpa'} />
       </div>
     </main>
   );

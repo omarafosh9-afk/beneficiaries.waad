@@ -64,3 +64,11 @@ test('initial production grants exclude customs and Tosyali and preserve account
   verify.prepare("INSERT INTO users(username,display_name,role,password_hash,created_at) VALUES('otherpress','الثانية','printer','hash','now')").run();
   assert.throws(()=>currentPrinterPlan(verify),/تحديد حساب/);verify.close();
 });
+test('photo import targets are limited to the printer\'s entities',async()=>{
+  const {importTargets}=await import('../lib/photo-import.js');
+  const db=await (await import('../lib/db.js')).getDb();
+  for(const e of [2,3])await db.run("INSERT INTO beneficiaries(entity_id,family_key,name,relation,seq,updated_at) VALUES(?,?,?,?,?,?)",[e,'pi'+e,'ن','موظف أساسي',1,'now']);
+  assert.deepEqual((await importTargets()).map(t=>t.id).filter(id=>[2,3].includes(id)),[2,3]);
+  assert.deepEqual((await importTargets([3])).map(t=>t.id),[3]);
+  assert.deepEqual(await importTargets([]),[]);
+});
