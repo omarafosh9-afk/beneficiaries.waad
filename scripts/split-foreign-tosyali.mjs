@@ -88,6 +88,19 @@ if (blocked.length) console.log(`\nمسلَّمون لا يمكن نقلهم (${
 if (pulled.length) console.log(`\nمرحَّلون/مطبوعون (${pulled.length}) سيُسحبون إلى «تعديل بعد الطباعة» ويُعاد ترقيمهم:\n  ${pulled.map((r) => `#${r.id} ${r.name} (${r.review_status}${r.print_batch_id ? '، دفعة ' + r.print_batch_id : ''})`).join('\n  ')}\n  ملاحظة: دفعة الطباعة القديمة عند المطبعة تبقى بأرقام TOS القديمة؛ أبلغ المطبعة بعدم طباعتهم منها.`);
 if (withCard.length) console.log(`\nسيُفرَّغ رقم البطاقة القديم لـ ${withCard.length} (يُصدر لهم رقم جديد بعد الانتقال).`);
 
+if (missing.length) {
+  // لكل اسم غير موجود: أقرب الأسماء المشابهة (كلمة مشتركة من 4 أحرف فأكثر) في كل الجهات، لمعرفة أين هو أو كيف كُتب.
+  const pool = all('SELECT b.id, b.name, b.relation, b.review_status, b.deleted, b.entity_id, e.name_ar FROM beneficiaries b JOIN entities e ON e.id = b.entity_id');
+  console.log('\nبحث عن الأسماء غير الموجودة (كلمات مشتركة في أي جهة):');
+  for (const n of missing) {
+    const words = tokens(n).filter((w) => w.length >= 4);
+    const hits = pool.filter((r) => { const t = tokens(r.name); return words.some((w) => t.some((x) => x === w || (w.length >= 5 && lev(w, x) <= 1))); })
+      .map((r) => ({ r, score: words.filter((w) => tokens(r.name).some((x) => x === w || (w.length >= 5 && lev(w, x) <= 1))).length }))
+      .sort((a, b) => b.score - a.score).slice(0, 4);
+    console.log(`  ${n}:${hits.length ? '' : ' لا شيء مشابه (ربما بالعربية في النظام)'}`);
+    for (const { r } of hits) console.log(`     #${r.id} ${r.name} · ${r.relation} · جهة «${r.name_ar}»${r.deleted ? ' · محذوف' : ''}`);
+  }
+}
 if (!moving.length) {
   const latin = rows.filter((r) => tokens(r.name).length >= 2).length;
   console.log(`\nتشخيص: في «${src.name_ar}» ${rows.length} مستفيدًا غير محذوف، منهم ${latin} باسم فيه حروف لاتينية.`);
