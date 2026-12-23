@@ -51,6 +51,7 @@ test('foreigners are isolated into TOSYCO with their own numbering; Tosyali is u
   await C.issueCards(e.id,p.token,'tester');
   assert.equal((await db.get("SELECT COUNT(*) n FROM beneficiaries WHERE issued_card LIKE 'TOS2026%' AND entity_id=?",[t.id])).n,2);
   r=run('--apply');assert.notEqual(r.status,0); // لا شيء يُنقل في المرة الثانية
+  r=run('--ids=999');assert.match(r.stdout,/#999 ليس في/);
   r=run('--include-reprint');assert.match(r.stdout,/MANSOOR UL HAQ/);
   r=run('--include-reprint','--apply');assert.equal(r.status,0,r.stdout+r.stderr);
   const m=await db.get("SELECT entity_id e,review_status s,seq FROM beneficiaries WHERE name='MANSOOR UL HAQ'");
