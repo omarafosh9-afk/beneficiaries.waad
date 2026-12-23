@@ -398,7 +398,7 @@ export default function ReviewBoard({ mode, user, entities: ENTITIES = [] }) {
             </div>
           )}
           <button type="button" disabled={loading||!data||(!!sequenceTrial&&!data.sequenceTrial)} onClick={() => setDialog({ kind: 'export' })} className={btn.ghost}><Icon name="download" />{sequenceTrial?'تصدير العينة':'تصدير'}</button>
-          {isTpa && Number(entity) > 1 && !sequenceTrial && <button type="button" onClick={() => setDialog({ kind: 'cards' })} className={btn.ghost}>ترقيم البطاقات</button>}
+          {isTpa && Number(entity) >= 1 && !sequenceTrial && <button type="button" onClick={() => setDialog({ kind: 'cards' })} className={btn.ghost}>ترقيم البطاقات</button>}
           {(completeness === 'gender' ? !!data?.total : (sel.size > 0 || allMatching) && !['forwarded', 'printed', 'reprint'].includes(tab)) && (
             <button type="button" className={btn.warn} onClick={openFixRel}><Icon name="check" size={14} />تصحيح الصلة {selCount === null || !sel.size ? '(كل المطابق)' : `(${selCount})`}</button>
           )}

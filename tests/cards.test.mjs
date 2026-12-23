@@ -85,7 +85,7 @@ test('any other entity (e.g. Tosyali) is numbered with its own prefix and compan
   assert.deepEqual(cards,['TOS2026500001','TOS2026500001W']);
   assert.equal((await db.get('SELECT next_number n FROM card_numbering_state WHERE entity_id=?',[e.id])).n,100002);
   assert.equal((await C.issueCards(e.id,(await C.previewCards(e.id)).token,'tester')).issued,0);
-  await assert.rejects(C.previewCards(1),/غير متاح/);
+  await assert.rejects(C.previewCards(1),/رقم الشركة/); // الإسمنت يُرقَّم بالمسار العام لكنه يحتاج رقم شركة
 });
 test('card prefix is editable before issuance (validated), locked after the first card',async()=>{
   const db=await getDb();
