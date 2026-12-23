@@ -166,7 +166,7 @@ export default function CompaniesClient({ initialEntities }) {
                   <td className="py-2 px-2 font-mono" dir="ltr">{x.code}</td>
                   <td className="py-2 px-2 font-mono" dir="ltr">
                     {editing?.id === x.id && !x.numberLocked ?
-                      <input className={`${input} h-9 w-24 font-mono uppercase`} dir="ltr" maxLength={5} aria-label="بادئة البطاقة" value={editing.prefix ?? ''}
+                      <input className={`${input} h-9 w-24 font-mono uppercase`} dir="ltr" maxLength={6} aria-label="بادئة البطاقة" value={editing.prefix ?? ''}
                         onChange={(e) => setEditing({ ...editing, prefix: e.target.value.replace(/[^A-Za-z0-9]/g, '').toUpperCase() })} /> :
                       <>{x.prefix}{x.numberLocked && <small className="block font-sans text-[#5B6475]" dir="rtl">مقفلة بعد الإصدار</small>}</>}
                   </td>
