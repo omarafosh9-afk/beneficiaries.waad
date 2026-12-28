@@ -115,3 +115,12 @@ test('reprint records can be returned to ready (correct) when they have photo an
   assert.equal((await db.get('SELECT review_status s FROM beneficiaries WHERE id=1')).s,'correct');
   assert.equal((await db.get('SELECT review_status s FROM beneficiaries WHERE id=2')).s,'reprint');
 });
+
+test('a file row from another print batch of the same entity is accepted, and "missing" counts only this batch',async()=>{
+  await db.run(ins,[4,2,'k4','منى','زوجة','1990','4.webp','forwarded','JFZ2026100004',104,'now']);
+  const p=await R.previewPrintReturn(batchId,file([['رقم البطاقة','Printed','Pdate'],['JFZ2026100004','1','2026-12-20']]));
+  assert.equal(p.counts.error,0);
+  assert.equal(p.counts.ok,1);
+  assert.match(p.rows[0].message,/دفعة أخرى/);
+  assert.equal(p.counts.missing,p.total);
+});
