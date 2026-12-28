@@ -73,7 +73,7 @@ export default function ImportModal({ onClose, onSaved }) {
         </div>
 
         <p className="text-xs text-gray-500 mb-3">
-          قالب بسيط بثلاثة أعمدة برأس واضح: <span className="font-medium">الاسم</span>، <span className="font-medium">رقم البطاقة</span>، <span className="font-medium">المواليد</span> (اختياري).
+          القالب بنفس أعمدة ملف المطبعة العائد. الإلزامي: <span className="font-medium">اسم المستفيد</span>؛ والباقي اختياري (<span className="font-medium">رقم البطاقة</span>، <span className="font-medium">المواليد</span>، <span className="font-medium">صلة القرابة</span>...).
         </p>
 
         <form action={formAction} className="space-y-3 text-sm">
