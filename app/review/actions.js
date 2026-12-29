@@ -9,7 +9,7 @@ import { canViewCards,redactCards } from '../../lib/cards.js';
 import { previewMarkPrinted, markPrinted, previewMarkReprint, markReprint, previewMarkReady, markReady } from '../../lib/print-return.js';
 import {
   searchFamilies, familyMembers, moveToFamily,
-  approve, previewApproval, addBeneficiary, jobMergeInfo, setBenStatus, previewFixRelations, fixRelations, softDelete, restoreDeleted, editBeneficiary, getBeneficiary, returnForEdit, previewForward, forward,
+  approve, previewApproval, addBeneficiary, jobMergeInfo, setBenStatus, previewStopBulk, stopBulk, previewFixRelations, fixRelations, softDelete, restoreDeleted, editBeneficiary, getBeneficiary, returnForEdit, previewForward, forward,
 } from '../../lib/beneficiaries.js';
 
 // target: { ids } أو { filter } (الفلتر نفسه المعروض، لتحديد «كل المطابق»).
@@ -113,7 +113,7 @@ async function saveEdit(u, formData, b, id, dob, confirmMerge) {
     let statusChanged = false;
     if (benStatus && benStatus !== (b.legacy_status || 'نشط')) {
       if (u.role !== 'tpa') throw new Error('تغيير حالة المستفيد للإدارة فقط.');
-      statusChanged = await setBenStatus(id, benStatus, formData.get('reason'), actorName(u));
+      statusChanged = await setBenStatus(id, benStatus, formData.get('reason'), actorName(u), String(formData.get('stopReason') || ''));
     }
 
     const photo = await readPhoto(formData);
@@ -216,6 +216,18 @@ export async function markReprintAction(target, reason) {
   return guard(['tpa'], async (u) => ({
     result: await op(u, 'reprint', (r) => `تحويل إلى «تعديل بعد الطباعة» (${r?.reprint ?? ''})`, opScope(u, target),
       () => markReprint(scopedTarget(u, target), reason, actorName(u))),
+  }));
+}
+
+// إيقاف جماعي (TPA) بسبب من القائمة: وفاة / ضمان / مجلس تأديبي. لجهات الأسباب المحددة (الأسمنت).
+export async function previewStopBulkAction(target) {
+  return guard(['tpa'], async (u) => ({ counts: await previewStopBulk(scopedTarget(u, target)) }));
+}
+
+export async function stopBulkAction(target, stopReason) {
+  return guard(['tpa'], async (u) => ({
+    result: await op(u, 'stop', (r) => `إيقاف جماعي: ${stopReason} (${r?.stopped ?? ''})`, opScope(u, target),
+      () => stopBulk(scopedTarget(u, target), stopReason, actorName(u))),
   }));
 }
 

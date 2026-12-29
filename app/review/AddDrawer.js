@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { addAction } from './actions';
 import { Icon, btn, RELATIONS, relLabel, maskBirthYear } from './ui';
+import CameraCapture from './CameraCapture';
 
 export default function AddDrawer({ entities, entityId, onClose, onSaved }) {
   const [form, setForm] = useState({ entityId: entityId || '', jobNo: '', name: '', relation: 'ابن', dob: '', phone: '' });
@@ -63,7 +64,10 @@ export default function AddDrawer({ entities, entityId, onClose, onSaved }) {
                 setFile(f);
                 setPreview(URL.createObjectURL(f));
               }} />
-            <label htmlFor="add-photo" className={`${btn.ghost} cursor-pointer`}><Icon name="upload" size={16} />{file ? 'استبدال الصورة' : 'رفع صورة'}</label>
+            <div className="flex flex-wrap gap-2">
+              <label htmlFor="add-photo" className={`${btn.ghost} cursor-pointer`}><Icon name="upload" size={16} />{file ? 'استبدال الصورة' : 'رفع صورة'}</label>
+              <CameraCapture onCapture={(f) => { setFile(f); setPreview(URL.createObjectURL(f)); }} />
+            </div>
           </div>
           <label className="flex flex-col gap-1.5 font-semibold text-[#344054]">
             <span>الرقم الوظيفي <span className="font-normal text-[#5B6475]">(اختياري)</span></span>

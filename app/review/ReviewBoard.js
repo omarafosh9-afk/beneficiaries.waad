@@ -9,7 +9,7 @@ import {
   records, membersLabel, cardsLabel,
 } from './ui';
 import {
-  previewApprovalAction, approveAction, previewMarkPrintedAction, markPrintedAction, previewMarkReprintAction, markReprintAction, previewMarkReadyAction, markReadyAction, returnAction, deleteAction, restoreAction,
+  previewApprovalAction, approveAction, previewMarkPrintedAction, markPrintedAction, previewMarkReprintAction, markReprintAction, previewMarkReadyAction, markReadyAction, previewStopBulkAction, stopBulkAction, returnAction, deleteAction, restoreAction,
   previewFixRelationsAction, fixRelationsAction,
 } from './actions';
 import EditDrawer from './EditDrawer';
@@ -220,6 +220,20 @@ export default function ReviewBoard({ mode, user, entities: ENTITIES = [] }) {
     say(`أُعيد ${records(r.result.ready)} إلى «جاهز للترحيل»${r.result.incomplete ? ` — ${records(r.result.incomplete)} لنقص الصورة أو المواليد` : ''}`);
     reload();
   }
+  async function openStop() {
+    const r = await previewStopBulkAction(target);
+    if (!r.ok) return say(r.error);
+    setDialog({ kind: 'stop', target, counts: r.counts, stopReason: '' });
+  }
+  async function doStop() {
+    const r = await stopBulkAction(dialog.target, dialog.stopReason);
+    setDialog(null);
+    if (!r.ok) return say(r.error);
+    setSel(new Set());
+    setAllMatching(false);
+    say(`أُوقف ${records(r.result.stopped)} (${dialog.stopReason})`);
+    reload();
+  }
   async function openPrinted() {
     const r = await previewMarkPrintedAction(target);
     if (!r.ok) return say(r.error);
@@ -416,6 +430,11 @@ export default function ReviewBoard({ mode, user, entities: ENTITIES = [] }) {
           {(completeness === 'gender' ? !!data?.total : (sel.size > 0 || allMatching) && !['forwarded', 'printed', 'reprint'].includes(tab)) && (
             <button type="button" className={btn.warn} onClick={openFixRel}><Icon name="check" size={14} />تصحيح الصلة {selCount === null || !sel.size ? '(كل المطابق)' : `(${selCount})`}</button>
           )}
+          {isTpa && Number(entity) === 1 && (
+            <button type="button" className={btn.warn} disabled={!allMatching && !sel.size} onClick={openStop}>
+              <Icon name="x" size={14} />إيقاف جماعي {selCount === null ? '(كل المطابق)' : `(${selCount})`}
+            </button>
+          )}
           <button type="button" className={btn.ghost} onClick={() => setAdding(true)}><Icon name="plus" />إضافة مستفيد</button>
           {isTpa && (tab === 'printed' || tab === 'forwarded') && (
             <button type="button" className={btn.warn} disabled={!allMatching && !sel.size} onClick={openReprint}>
@@ -549,6 +568,23 @@ export default function ReviewBoard({ mode, user, entities: ENTITIES = [] }) {
           <p className="m-0 text-xs text-[#5B6475]">بعد التصحيح اطبعها عندكم ثم حوّلها إلى «مطبوع» بتاريخ الطباعة الجديد من تبويب «تعديل بعد الطباعة». يمكن التراجع من سجل العمليات.</p>
           <div className="flex flex-wrap gap-2">
             <button type="button" className={btn.primary} disabled={dialog.reason.trim().length < 3} onClick={doReprint}><Icon name="check" strokeWidth={2.4} />تأكيد التحويل</button>
+            <button type="button" className={btn.ghost} onClick={() => setDialog(null)}>إلغاء</button>
+          </div>
+        </Dialog>
+      )}
+      {dialog?.kind === 'stop' && (
+        <Dialog title="إيقاف جماعي" onClose={() => setDialog(null)}>
+          <Count bg="#FEECEB" fg="#B42318" label="سيصبحون «موقوف»" n={dialog.counts.stop} />
+          {!!dialog.counts.other && <Count bg="#F2F4F7" fg="#344054" label="لن يتغيروا (موقوفون سلفًا أو ليسوا من شركة الأسمنت)" n={dialog.counts.other} />}
+          <label className="flex flex-col gap-1.5 text-sm font-semibold">سبب الإيقاف
+            <select value={dialog.stopReason} onChange={(e) => setDialog({ ...dialog, stopReason: e.target.value })} className="h-11 px-3 border border-[#D5DCE6] rounded-[10px] bg-white font-normal">
+              <option value="">اختر السبب…</option>
+              {['وفاة', 'ضمان', 'مجلس تأديبي'].map((x) => <option key={x} value={x}>{x}</option>)}
+            </select>
+          </label>
+          <p className="m-0 text-xs text-[#5B6475]">لا تتغير حالة المراجعة. يُسجَّل في سجل العمليات ويمكن التراجع عنه.</p>
+          <div className="flex flex-wrap gap-2">
+            <button type="button" className={btn.primary} disabled={!dialog.stopReason || !dialog.counts.stop} onClick={doStop}><Icon name="check" strokeWidth={2.4} />تأكيد الإيقاف</button>
             <button type="button" className={btn.ghost} onClick={() => setDialog(null)}>إلغاء</button>
           </div>
         </Dialog>
@@ -865,7 +901,7 @@ function Row({ m, cols, canViewCards, showPreviousSeq, flat, isTpa, selected, se
           {!flat && (m.seq != null || m.serial != null) && <span dir="ltr" title={m.serial != null ? `الدفعة ${m.listBatch} · التسلسل فيها ${m.serial}` : 'التسلسل العام (مضاف يدويًا)'} className="font-mono text-[12px] text-[#5B6475]">#{m.seq ?? m.serial}</span>}
           <span className={`font-semibold ${changed('name') ? 'text-[#1D4ED8]' : ''}`}>{m.name}</span>
           {m.benStatus && m.benStatus !== 'نشط' && (
-            <span className={`inline-flex h-5 items-center px-1.5 rounded text-[11px] font-bold ${m.benStatus === 'موقوف' ? 'bg-[#FEECEB] text-[#B42318]' : 'bg-[#EEF1F5] text-[#475467]'}`}>{m.benStatus}</span>
+            <span className={`inline-flex h-5 items-center px-1.5 rounded text-[11px] font-bold ${m.benStatus === 'موقوف' ? 'bg-[#FEECEB] text-[#B42318]' : 'bg-[#EEF1F5] text-[#475467]'}`}>{m.benStatus}{m.benStatus === 'موقوف' && m.statusReason ? ` · ${m.statusReason}` : ''}</span>
           )}
         </span>
         {changed('name') && <Prev value={m.prev.name} />}

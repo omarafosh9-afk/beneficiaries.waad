@@ -11,7 +11,7 @@ test('upgrade only moves unused Customs counters and preserves both company rang
   for(const used of [false,true]){
     const file=path.join(process.env.DATA_DIR,`upgrade-${used}.db`);
     let db=openDb(file);
-    db.exec('DROP INDEX idx_benef_printed_at; ALTER TABLE beneficiaries DROP COLUMN printed_at; PRAGMA user_version=11; UPDATE card_numbering_state SET next_number=100001 WHERE entity_id=3; UPDATE card_numbering_state SET next_number=101234 WHERE entity_id=2');
+    db.exec('DROP INDEX idx_benef_printed_at; ALTER TABLE beneficiaries DROP COLUMN printed_at; ALTER TABLE beneficiaries DROP COLUMN status_reason; PRAGMA user_version=11; UPDATE card_numbering_state SET next_number=100001 WHERE entity_id=3; UPDATE card_numbering_state SET next_number=101234 WHERE entity_id=2');
     if(used)db.exec("INSERT INTO beneficiaries(entity_id,family_key,name,relation,issued_card,updated_at) VALUES(3,'a','اسم','موظف','JMR2026100001','before')");
     db.close();
     db=openDb(file);

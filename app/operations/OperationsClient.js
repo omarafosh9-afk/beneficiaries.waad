@@ -6,7 +6,7 @@ import { btn, Icon, Dialog } from '../review/ui';
 
 const KINDS = {
   edit: 'تعديل', move: 'نقل عائلة', add: 'إضافة', delete: 'حذف', restore: 'استرجاع', return: 'إعادة للتعديل',
-  approve: 'اعتماد', forward: 'ترحيل', fix: 'إصلاح جماعي', import: 'استيراد', photos: 'رفع صور', script: 'سكريبت', undo: 'تراجع',
+  approve: 'اعتماد', stop: 'إيقاف جماعي', forward: 'ترحيل', fix: 'إصلاح جماعي', import: 'استيراد', photos: 'رفع صور', script: 'سكريبت', undo: 'تراجع',
 };
 const input = 'h-10 px-3 border border-[#D5DCE6] rounded-[10px] bg-white text-sm';
 const when = (iso) => new Date(iso).toLocaleString('en-GB', { dateStyle: 'short', timeStyle: 'short' });

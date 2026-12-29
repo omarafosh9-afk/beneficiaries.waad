@@ -4,9 +4,15 @@ import { useRef, useState } from 'react';
 import { editAction } from './actions';
 import { Icon, Photo, btn, RELATIONS, relLabel, dobText, maskBirthYear } from './ui';
 import MoveFamily from './MoveFamily';
+import CameraCapture from './CameraCapture';
+
+// أسباب الإيقاف المحددة (شركة الأسمنت). تُكرَّر هنا لأن lib/beneficiaries.js خادمية؛ الخادم هو من يتحقق.
+const STOP_REASONS = ['وفاة', 'ضمان', 'مجلس تأديبي'];
+const STOP_ENTITY_IDS = [1];
 
 export default function EditDrawer({ m, isTpa, onClose, onSaved }) {
-  const [form, setForm] = useState({ name: m.name, jobNo: m.jobNo || '', relation: m.relation, dob: dobText(m.dob), phone: m.phone || '', benStatus: m.benStatus || 'نشط', reason: '' });
+  const [form, setForm] = useState({ name: m.name, jobNo: m.jobNo || '', relation: m.relation, dob: dobText(m.dob), phone: m.phone || '', benStatus: m.benStatus || 'نشط', reason: '', stopReason: m.statusReason || '' });
+  const stopPick = isTpa && STOP_ENTITY_IDS.includes(m.entityId) && form.benStatus === 'موقوف' && (m.benStatus || 'نشط') !== 'موقوف';
   const [file, setFile] = useState(null);
   const [preview, setPreview] = useState(null);
   const [error, setError] = useState('');
@@ -21,12 +27,14 @@ export default function EditDrawer({ m, isTpa, onClose, onSaved }) {
 
   async function save(e, confirmMerge = false) {
     e?.preventDefault();
-    if (!form.reason.trim()) return setError('اكتب سبب التعديل قبل الحفظ.');
+    if (stopPick && !STOP_REASONS.includes(form.stopReason)) return setError('اختر سبب الإيقاف.');
+    if (!stopPick && !form.reason.trim()) return setError('اكتب سبب التعديل قبل الحفظ.');
     setSaving(true);
     const fd = new FormData();
     fd.set('id', m.id);
     fd.set('version', m.version);
     for (const k of ['name', 'jobNo', 'relation', 'dob', 'phone', 'reason', ...(isTpa ? ['benStatus'] : [])]) fd.set(k, form[k]);
+    if (stopPick) { fd.set('reason', form.stopReason); fd.set('stopReason', form.stopReason); }
     if (file) fd.set('photo', file);
     if (confirmMerge) fd.set('confirmMerge', '1');
     const r = await editAction(fd);
@@ -70,7 +78,10 @@ export default function EditDrawer({ m, isTpa, onClose, onSaved }) {
                   setPreview(URL.createObjectURL(f));
                   setError('');
                 }} />
-              <label htmlFor="ed-photo" className={`${btn.ghost} cursor-pointer`}><Icon name="upload" size={16} />{m.photoUrl || file ? 'استبدال الصورة' : 'رفع صورة'}</label>
+              <div className="flex flex-wrap gap-2">
+                <label htmlFor="ed-photo" className={`${btn.ghost} cursor-pointer`}><Icon name="upload" size={16} />{m.photoUrl || file ? 'استبدال الصورة' : 'رفع صورة'}</label>
+                <CameraCapture onCapture={(f) => { setFile(f); setPreview(URL.createObjectURL(f)); setError(''); }} />
+              </div>
             </div>
           </div>
           <label className="flex flex-col gap-1.5 font-semibold text-[#344054]">
@@ -116,11 +127,21 @@ export default function EditDrawer({ m, isTpa, onClose, onSaved }) {
               <span className="text-xs font-normal text-[#5B6475]">للإدارة فقط؛ تغييرها وحدها لا يجعل السجل «معدل».</span>
             </label>
           )}
-          <label className="flex flex-col gap-1.5 font-semibold text-[#344054]">
-            <span>سبب التعديل <span className="text-[#B42318]">*</span></span>
-            <textarea rows={3} value={form.reason} onChange={set('reason')} maxLength={300}
-              placeholder="مثال: تصحيح الاسم حسب شهادة الميلاد" className="px-3 py-2.5 border border-[#D5DCE6] rounded-[10px] font-normal resize-y" />
-          </label>
+          {stopPick ? (
+            <label className="flex flex-col gap-1.5 font-semibold text-[#344054]">
+              <span>سبب الإيقاف <span className="text-[#B42318]">*</span></span>
+              <select value={form.stopReason} onChange={set('stopReason')} required className="h-10 px-3 border border-[#D5DCE6] rounded-[10px] bg-white font-normal">
+                <option value="">اختر السبب…</option>
+                {STOP_REASONS.map((x) => <option key={x} value={x}>{x}</option>)}
+              </select>
+            </label>
+          ) : (
+            <label className="flex flex-col gap-1.5 font-semibold text-[#344054]">
+              <span>سبب التعديل <span className="text-[#B42318]">*</span></span>
+              <textarea rows={3} value={form.reason} onChange={set('reason')} maxLength={300}
+                placeholder="مثال: تصحيح الاسم حسب شهادة الميلاد" className="px-3 py-2.5 border border-[#D5DCE6] rounded-[10px] font-normal resize-y" />
+            </label>
+          )}
           {merge && (
             <div role="alert" className="flex flex-col gap-2 px-3.5 py-3 rounded-[10px] bg-[#FFF8F0] border border-[#F0B27A] text-[13px] text-[#344054]">
               <b className="text-[#B54708]">الرقم {merge.job} لعائلة أخرى. عند الحفظ تُضمّ العائلتان:</b>
