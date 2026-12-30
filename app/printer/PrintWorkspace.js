@@ -31,21 +31,22 @@ export function PrintDataTable({rows}){
   </div>;
 }
 
-export function HandoffDialog({entityId,onClose,onComplete}){
+export function HandoffDialog({entityId,ids=null,onClose,onComplete}){
   const [preview,setPreview]=useState(null),[batch,setBatch]=useState(null),[busy,setBusy]=useState(false),[error,setError]=useState(''),[exporting,setExporting]=useState(false);
   const [printerId,setPrinterId]=useState('');
   const selectedPrinter=preview?.printers?.find(p=>p.id===Number(printerId));
   useEffect(()=>{
     const controller=new AbortController();
-    request(`/api/printer/batches?preview=1&entity=${entityId}`,{signal:controller.signal}).then(r=>setPreview(r.preview)).catch(e=>{if(e.name!=='AbortError')setError(e.message);});
+    const call=ids?request('/api/printer/batches',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({preview:true,entityId,ids}),signal:controller.signal}):request(`/api/printer/batches?preview=1&entity=${entityId}`,{signal:controller.signal});
+    call.then(r=>setPreview(r.preview)).catch(e=>{if(e.name!=='AbortError')setError(e.message);});
     return()=>controller.abort();
-  },[entityId]);
+  },[entityId,ids]);
   async function submit(){
     if(busy)return;
     if(!selectedPrinter?.allowed){setError('اختر مطبعة نشطة لها صلاحية الجهة قبل تأكيد الترحيل.');return;}
     setBusy(true);setError('');
     try{
-      const result=await request('/api/printer/batches',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({entityId,token:preview.token,printerUserId:Number(printerId)})});
+      const result=await request('/api/printer/batches',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({entityId,token:preview.token,printerUserId:Number(printerId),ids})});
       setBatch(result.batch);onComplete(result.batch);
     }catch(e){setError(e.message);}finally{setBusy(false);}
   }
@@ -54,7 +55,7 @@ export function HandoffDialog({entityId,onClose,onComplete}){
     {!preview&&!error&&<p role="status">جارٍ تجهيز البيانات والتحقق من الصور…</p>}
     {error&&<p role="alert" className="text-[#B42318]">{error}</p>}
     {preview&&<>
-      <p className="m-0 text-sm">{preview.entity} · {preview.count} مستفيدًا جاهزًا · {preview.photos} صورة متاحة. يشمل جميع الجاهزين في الجهة، بصرف النظر عن تحديد الصفوف أو البحث.</p>
+      <p className="m-0 text-sm">{preview.entity} · {preview.count} مستفيدًا جاهزًا · {preview.photos} صورة متاحة. {ids?<>يشمل المحدد فقط ({preview.selected} محدد: {preview.count} جاهز{preview.notReady?` و${preview.notReady} غير جاهز يُهمَل`:''}). باقي جاهزي الجهة ({Math.max(0,preview.readyTotal-preview.count)}) لا يُرحَّلون.</>:'يشمل جميع الجاهزين في الجهة، بصرف النظر عن تحديد الصفوف أو البحث. لترحيل بعضهم فقط، حدّد الصفوف ثم اضغط «ترحيل المحدد».'}</p>
       <label className="flex flex-col gap-2 text-sm font-semibold">المطبعة التي ستستلم الدفعة<select value={printerId} disabled={busy||!!batch} onChange={e=>{setPrinterId(e.target.value);setError('');}} className="h-11 px-3 border border-[#D5DCE6] rounded-lg bg-white"><option value="">اختر المطبعة — اختيار إلزامي</option>{(preview.printers||[]).map(p=><option key={p.id} value={p.id}>{p.display_name} ({p.username}) · {!p.active?'الحساب موقوف':p.allowed?'مخولة لهذه الجهة':'ليست لها صلاحية هذه الجهة'}</option>)}</select></label>
       {printerId&&!selectedPrinter?.allowed&&<p role="alert" className="m-0 p-3 rounded-lg bg-[#FFF1E5] text-[#B42318] font-semibold">{selectedPrinter&&!selectedPrinter.active?'حساب المطبعة المحدد موقوف.':`المطبعة المحددة ليست لها صلاحية جهة ${preview.entity}.`} لا يمكن الترحيل إليها؛ اختر مطبعة مخولة أو عدّل صلاحياتها من إدارة المستخدمين.</p>}
       {!preview.printers?.length&&<p role="alert" className="m-0 text-[#B42318]">لا توجد حسابات مطبعة. أضف حسابًا وحدد الجهات المسموحة له من إدارة المستخدمين.</p>}

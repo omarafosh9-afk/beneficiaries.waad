@@ -269,7 +269,7 @@ export default function ReviewBoard({ mode, user, entities: ENTITIES = [] }) {
     say(`تم اعتماد بيانات ${m.name} كما هي`);
     reload();
   }
-  function openForward() {setDialog({kind:'handoff',entityId:Number(entity)});}
+  function openForward(onlySelected=false) {setDialog({kind:'handoff',entityId:Number(entity),ids:onlySelected&&!allMatching&&sel.size?[...sel]:null});}
   // تصحيح جماعي للصلة: المحدد إن وُجد، وإلا كل المطابق للفلتر.
   const fixTarget = () => (allMatching || !sel.size ? { filter: { ...filter } } : { ids: [...sel] });
   async function openFixRel() {
@@ -360,9 +360,16 @@ export default function ReviewBoard({ mode, user, entities: ENTITIES = [] }) {
               <Tabs tabs={tabs} tab={tab} setTab={setTab} nowrap />
             </div>
             {headerSlot && createPortal(
-              <button type="button" className={`${btn.primary} shrink-0 whitespace-nowrap`} disabled={!entity||!!sequenceTrial} onClick={openForward}>
-                <Icon name="send" />ترحيل الجاهزين للمطبعة
-              </button>,
+              <>
+                {!allMatching && sel.size > 0 && (
+                  <button type="button" className={`${btn.ghost} shrink-0 whitespace-nowrap`} disabled={!entity||!!sequenceTrial} onClick={() => openForward(true)}>
+                    <Icon name="send" />ترحيل المحدد ({sel.size})
+                  </button>
+                )}
+                <button type="button" className={`${btn.primary} shrink-0 whitespace-nowrap`} disabled={!entity||!!sequenceTrial} onClick={() => openForward(false)}>
+                  <Icon name="send" />ترحيل الجاهزين للمطبعة
+                </button>
+              </>,
               headerSlot
             )}
           </section>
@@ -671,7 +678,7 @@ export default function ReviewBoard({ mode, user, entities: ENTITIES = [] }) {
         </Dialog>
       )}
 
-      {dialog?.kind==='handoff'&&<HandoffDialog entityId={dialog.entityId} onClose={()=>setDialog(null)} onComplete={batch=>{setSel(new Set());setAllMatching(false);say(`تم ترحيل ${batch.count} مستفيدًا للمطبعة في الدفعة ${batch.id}`);reload();}}/>}
+      {dialog?.kind==='handoff'&&<HandoffDialog entityId={dialog.entityId} ids={dialog.ids} onClose={()=>setDialog(null)} onComplete={batch=>{setSel(new Set());setAllMatching(false);say(`تم ترحيل ${batch.count} مستفيدًا للمطبعة في الدفعة ${batch.id}`);reload();}}/>}
 
       {dialog?.kind === 'return' && (
         <Dialog title="إعادة السجل لجهة العمل" onClose={() => setDialog(null)}>

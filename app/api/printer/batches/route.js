@@ -22,7 +22,8 @@ export async function POST(request){
   try{
     const user=await requireUser(['tpa']);
     const input=await request.json();
-    const batch=await commitHandoff(input.entityId,input.token,actorName(user),{printerUserId:input.printerUserId});
+    if(input.preview)return NextResponse.json({preview:await previewHandoff(input.entityId,{ids:input.ids??null})},{headers});
+    const batch=await commitHandoff(input.entityId,input.token,actorName(user),{printerUserId:input.printerUserId,ids:input.ids??null});
     return NextResponse.json({batch},{headers});
   }catch(e){return NextResponse.json({error:e.status?e.message:'تعذر ترحيل الدفعة. لم تُرسل دفعة جزئية.'},{status:e.status||500,headers});}
 }

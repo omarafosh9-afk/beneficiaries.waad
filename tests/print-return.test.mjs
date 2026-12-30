@@ -124,3 +124,17 @@ test('a file row from another print batch of the same entity is accepted, and "m
   assert.match(p.rows[0].message,/دفعة أخرى/);
   assert.equal(p.counts.missing,p.total);
 });
+
+test('handoff of a selection only: other ready records stay ready; non-ready ids are ignored',async()=>{
+  for(const [id,card,seq] of [[30,'JFZ2026100030',130],[31,'JFZ2026100031',131],[32,'JFZ2026100032',132]])
+    await db.run(ins,[id,2,'k'+id,'م'+id,'موظف أساسي','1980',id+'.webp','correct',card,seq,'now']);
+  await db.run("UPDATE beneficiaries SET review_status='pending' WHERE id=31");
+  const p=await H.previewHandoff(2,{readPhoto,ids:[30,31]});
+  assert.equal(p.count,1);assert.equal(p.selected,2);assert.equal(p.notReady,1);assert.ok(p.readyTotal>=2);
+  assert.deepEqual(p.rows.map(r=>r.id),[30]);
+  await assert.rejects(H.commitHandoff(2,p.token,'t',{readPhoto,printerUserId:101}),/تغيرت/); // بلا ids: المعاينة تختلف
+  const b=await H.commitHandoff(2,p.token,'t',{readPhoto,printerUserId:101,ids:[30,31]});
+  assert.equal(b.count,1);
+  const st=async id=>(await db.get('SELECT review_status s FROM beneficiaries WHERE id=?',[id])).s;
+  assert.equal(await st(30),'forwarded');assert.equal(await st(31),'pending');assert.equal(await st(32),'correct');
+});
