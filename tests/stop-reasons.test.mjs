@@ -35,3 +35,15 @@ test('bulk stop: Cement only, skips already stopped, rejects unknown reason', as
   assert.equal((await B.getBeneficiary(3)).status_reason, 'ضمان');
   assert.equal((await B.getBeneficiary(4)).legacy_status, 'موقوف');
 });
+
+test('bulk revert to pending: only correct/modified/needs_edit; forwarded untouched; undoable-friendly events', async () => {
+  await db.run("UPDATE beneficiaries SET review_status='correct' WHERE id=1");
+  await db.run("UPDATE beneficiaries SET review_status='modified' WHERE id=2");
+  await db.run("UPDATE beneficiaries SET review_status='forwarded' WHERE id=3");
+  assert.deepEqual(await B.previewUnapprove({ ids: [1, 2, 3, 4] }), { revert: 2, other: 2 });
+  assert.deepEqual(await B.unapprove({ ids: [1, 2, 3, 4] }, 't'), { reverted: 2 });
+  assert.equal((await B.getBeneficiary(1)).review_status, 'pending');
+  assert.equal((await B.getBeneficiary(2)).review_status, 'pending');
+  assert.equal((await B.getBeneficiary(3)).review_status, 'forwarded');
+  await assert.rejects(B.unapprove({ ids: [3] }, 't'), /لا توجد/);
+});

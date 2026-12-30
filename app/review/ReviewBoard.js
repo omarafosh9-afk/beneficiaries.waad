@@ -9,7 +9,7 @@ import {
   records, membersLabel, cardsLabel,
 } from './ui';
 import {
-  previewApprovalAction, approveAction, previewMarkPrintedAction, markPrintedAction, previewMarkReprintAction, markReprintAction, previewMarkReadyAction, markReadyAction, previewStopBulkAction, stopBulkAction, returnAction, deleteAction, restoreAction,
+  previewApprovalAction, approveAction, previewMarkPrintedAction, markPrintedAction, previewMarkReprintAction, markReprintAction, previewMarkReadyAction, markReadyAction, previewStopBulkAction, stopBulkAction, previewUnapproveAction, unapproveAction, returnAction, deleteAction, restoreAction,
   previewFixRelationsAction, fixRelationsAction,
 } from './actions';
 import EditDrawer from './EditDrawer';
@@ -190,6 +190,20 @@ export default function ReviewBoard({ mode, user, entities: ENTITIES = [] }) {
     setSel(new Set());
     setAllMatching(false);
     say(`تم الاعتماد: ${records(r.result.approved)}${r.result.incompleteCount ? ` — لم يُعتمد ${records(r.result.incompleteCount)} لنقص البيانات` : ''}`);
+    reload();
+  }
+  async function openUnapprove() {
+    const r = await previewUnapproveAction(target);
+    if (!r.ok) return say(r.error);
+    setDialog({ kind: 'unapprove', target, counts: r.counts });
+  }
+  async function doUnapprove() {
+    const r = await unapproveAction(dialog.target);
+    setDialog(null);
+    if (!r.ok) return say(r.error);
+    setSel(new Set());
+    setAllMatching(false);
+    say(`أُعيد ${records(r.result.reverted)} إلى «بانتظار التحقق»`);
     reload();
   }
   async function openReprint() {
@@ -451,6 +465,11 @@ export default function ReviewBoard({ mode, user, entities: ENTITIES = [] }) {
               <Icon name="check" strokeWidth={2.4} />تحويل إلى مطبوع {selCount === null ? '(كل المطابق)' : `(${selCount})`}
             </button>
           )}
+          {isTpa && !['forwarded', 'printed', 'reprint', 'pending'].includes(tab) && (
+            <button type="button" className={btn.ghost} disabled={!allMatching && !sel.size} onClick={openUnapprove}>
+              <Icon name="undo" size={14} />إعادة إلى بانتظار التحقق {selCount === null ? '(كل المطابق)' : `(${selCount})`}
+            </button>
+          )}
           {!(isTpa && ['forwarded', 'printed', 'reprint'].includes(tab)) && (
             <button type="button" className={btn.primary} disabled={!allMatching && !sel.size} onClick={() => openApprove()}>
               <Icon name="check" strokeWidth={2.4} />اعتماد المحدد {selCount === null ? '(كل المطابق)' : `(${selCount})`}
@@ -568,6 +587,17 @@ export default function ReviewBoard({ mode, user, entities: ENTITIES = [] }) {
           <p className="m-0 text-xs text-[#5B6475]">بعد التصحيح اطبعها عندكم ثم حوّلها إلى «مطبوع» بتاريخ الطباعة الجديد من تبويب «تعديل بعد الطباعة». يمكن التراجع من سجل العمليات.</p>
           <div className="flex flex-wrap gap-2">
             <button type="button" className={btn.primary} disabled={dialog.reason.trim().length < 3} onClick={doReprint}><Icon name="check" strokeWidth={2.4} />تأكيد التحويل</button>
+            <button type="button" className={btn.ghost} onClick={() => setDialog(null)}>إلغاء</button>
+          </div>
+        </Dialog>
+      )}
+      {dialog?.kind === 'unapprove' && (
+        <Dialog title="إعادة إلى «بانتظار التحقق»" onClose={() => setDialog(null)}>
+          <Count bg="#EEF1F5" fg="#344054" label="ستصبح «بانتظار التحقق» (تخرج من «جاهز للترحيل»)" n={dialog.counts.revert} />
+          {!!dialog.counts.other && <Count bg="#F2F4F7" fg="#344054" label="لن تتغير (ليست «صحيح» ولا «معدل» ولا «يحتاج تعديل»)" n={dialog.counts.other} />}
+          <p className="m-0 text-xs text-[#5B6475]">لا تُمسّ بياناتها؛ تُمسح ملاحظة «يحتاج تعديل» فقط. يُسجَّل في سجل العمليات ويمكن التراجع عنه.</p>
+          <div className="flex flex-wrap gap-2">
+            <button type="button" className={btn.primary} disabled={!dialog.counts.revert} onClick={doUnapprove}><Icon name="check" strokeWidth={2.4} />تأكيد</button>
             <button type="button" className={btn.ghost} onClick={() => setDialog(null)}>إلغاء</button>
           </div>
         </Dialog>

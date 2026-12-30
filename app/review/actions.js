@@ -9,7 +9,7 @@ import { canViewCards,redactCards } from '../../lib/cards.js';
 import { previewMarkPrinted, markPrinted, previewMarkReprint, markReprint, previewMarkReady, markReady } from '../../lib/print-return.js';
 import {
   searchFamilies, familyMembers, moveToFamily,
-  approve, previewApproval, addBeneficiary, jobMergeInfo, setBenStatus, previewStopBulk, stopBulk, previewFixRelations, fixRelations, softDelete, restoreDeleted, editBeneficiary, getBeneficiary, returnForEdit, previewForward, forward,
+  approve, previewApproval, addBeneficiary, jobMergeInfo, setBenStatus, previewStopBulk, stopBulk, previewUnapprove, unapprove, previewFixRelations, fixRelations, softDelete, restoreDeleted, editBeneficiary, getBeneficiary, returnForEdit, previewForward, forward,
 } from '../../lib/beneficiaries.js';
 
 // target: { ids } أو { filter } (الفلتر نفسه المعروض، لتحديد «كل المطابق»).
@@ -216,6 +216,18 @@ export async function markReprintAction(target, reason) {
   return guard(['tpa'], async (u) => ({
     result: await op(u, 'reprint', (r) => `تحويل إلى «تعديل بعد الطباعة» (${r?.reprint ?? ''})`, opScope(u, target),
       () => markReprint(scopedTarget(u, target), reason, actorName(u))),
+  }));
+}
+
+// إعادة جماعية إلى «بانتظار التحقق» (TPA).
+export async function previewUnapproveAction(target) {
+  return guard(['tpa'], async (u) => ({ counts: await previewUnapprove(scopedTarget(u, target)) }));
+}
+
+export async function unapproveAction(target) {
+  return guard(['tpa'], async (u) => ({
+    result: await op(u, 'approve', (r) => `إعادة إلى بانتظار التحقق (${r?.reverted ?? ''})`, opScope(u, target),
+      () => unapprove(scopedTarget(u, target), actorName(u))),
   }));
 }
 
