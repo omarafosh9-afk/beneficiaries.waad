@@ -304,7 +304,12 @@ export default function ReviewBoard({ mode, user, entities: ENTITIES = [] }) {
   }
 
   async function doReturn() {
-    const r = await returnAction(dialog.member.id, dialog.note);
+    let r;
+    try {
+      r = await returnAction(dialog.member.id, dialog.note);
+    } catch {
+      return setDialog({ ...dialog, error: 'تعذّر الاتصال بالخادم أو أن الصفحة قديمة بعد تحديث النظام. حدّث الصفحة (Ctrl+F5) وأعد المحاولة.' });
+    }
     if (!r.ok) return setDialog({ ...dialog, error: r.error });
     setDialog(null);
     say(`أُعيد السجل لجهة العمل: ${dialog.member.name}`);
