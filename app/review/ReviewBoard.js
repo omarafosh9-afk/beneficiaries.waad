@@ -304,13 +304,15 @@ export default function ReviewBoard({ mode, user, entities: ENTITIES = [] }) {
   }
 
   async function doReturn() {
+    if (dialog.busy) return;
+    setDialog({ ...dialog, busy: true, error: '' });
     let r;
     try {
       r = await returnAction(dialog.member.id, dialog.note);
-    } catch {
-      return setDialog({ ...dialog, error: 'تعذّر الاتصال بالخادم أو أن الصفحة قديمة بعد تحديث النظام. حدّث الصفحة (Ctrl+F5) وأعد المحاولة.' });
+    } catch (e) {
+      return setDialog({ ...dialog, busy: false, error: `تعذّر تنفيذ الطلب (${e?.message || 'خطأ غير معروف'}). حدّث الصفحة (Ctrl+F5) وأعد المحاولة.` });
     }
-    if (!r.ok) return setDialog({ ...dialog, error: r.error });
+    if (!r.ok) return setDialog({ ...dialog, busy: false, error: r.error });
     setDialog(null);
     say(`أُعيد السجل لجهة العمل: ${dialog.member.name}`);
     reload();
@@ -690,7 +692,7 @@ export default function ReviewBoard({ mode, user, entities: ENTITIES = [] }) {
           </label>
           {dialog.error && <p role="alert" className="m-0 text-[#B42318] font-semibold">{dialog.error}</p>}
           <div className="flex flex-wrap gap-2">
-            <button type="button" onClick={doReturn} className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-lg text-[13px] bg-[#B54708] text-white font-semibold"><Icon name="undo" />إعادة مع الملاحظة</button>
+            <button type="button" onClick={doReturn} disabled={dialog.busy} className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-lg text-[13px] bg-[#B54708] text-white font-semibold disabled:opacity-60"><Icon name="undo" />{dialog.busy ? 'جارٍ الإرسال…' : 'إعادة مع الملاحظة'}</button>
             <button type="button" className={btn.ghost} onClick={() => setDialog(null)}>إلغاء</button>
           </div>
         </Dialog>
